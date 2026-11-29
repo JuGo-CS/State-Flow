@@ -81,6 +81,15 @@ The following words are reserved and cannot be used as identifiers.
 | **or** | Short-circuit logical OR. |
 | **contains** | Returns whether one string contains another; called as `contains(text, piece)`. |
 | **replace** | Replaces the first matching substring; called as `replace(text, from, to)`. |
+| **len** | Returns the length of a string; called as `len(text)`. |
+| **trim** | Returns the string with leading and trailing whitespace removed; `trim(text)`. |
+| **toLower** | Returns the string in lowercase; `toLower(text)`. |
+| **toUpper** | Returns the string in uppercase; `toUpper(text)`. |
+| **startsWith** | Returns whether a string begins with a prefix; `startsWith(text, prefix)`. |
+| **toNumber** | Converts a trimmed decimal number string to a number; `toNumber(text)`. |
+| **trace** | Returns the states visited so far, joined by `" -> "`; `trace()`. |
+| **saveGlobals** | Writes all globals to a file; `saveGlobals(filename)`. |
+| **loadGlobals** | Reads globals back from a file, returning whether it existed; `loadGlobals(filename)`. |
 | **checkpoint** | Saves the current global values for a transaction. |
 | **rollback** | Restores global values saved by `checkpoint()`. |
 | **commit** | Keeps global changes and clears the active checkpoint. |
@@ -292,6 +301,25 @@ occurs anywhere in `text`. The search piece cannot be empty.
 with only the first occurrence of `from` replaced by `to`. The search text
 cannot be empty.
 
+`len(text)` returns the string's length as a number. `trim(text)` removes
+leading and trailing whitespace. `toLower(text)` and `toUpper(text)` change
+case. `startsWith(text, prefix)` returns `true` when `text` begins with
+`prefix`. `toNumber(text)` trims whitespace and converts a signed decimal
+number string (for example, `"42"`, `"-3.25"`, or `" 5 "`). It accepts digits
+with an optional fractional part; exponent notation, malformed text, and
+values outside the finite number range are rejected with a runtime error.
+Every one of these requires string arguments; a non-string argument is a
+runtime error. Passing the wrong number of arguments is also a runtime error
+(exit 70), reported as `Function expects N argument(s) but got M.`
+
+### Runtime introspection and persistence
+
+`trace()` returns the state names entered so far in this run, joined by
+`" -> "`, e.g. `START -> MID -> END`. `saveGlobals(filename)` writes every
+global as `name|type|value` lines and returns `nil`; `loadGlobals(filename)`
+reads them back, updating only globals that are already declared and returning
+`true`, or `false` when the file does not exist.
+
 ### Global transactions
 
 `checkpoint()` saves a copy of all global values. `rollback()` restores those
@@ -392,9 +420,9 @@ reclaimed.
   evaluates the increment after the body. A `for` initializer is scoped to
   that loop.
 - **Implemented features:** conditional and loop control flow, logical
-  operators, and native built-ins including `contains`, `replace`,
-  `checkpoint`, `rollback`, and `commit`. User-defined functions and
-  `return` are not implemented.
+  operators, and native built-ins for string operations, numeric conversion,
+  state tracing, global persistence, and transactions. User-defined functions
+  and `return` are not implemented.
 
 ## Errors and diagnostics
 
@@ -491,6 +519,45 @@ Workflow countdown
 Complete
 ```
 
+### Full sample: inventory checkout
+
+[examples/inventory_checkout.sf](examples/inventory_checkout.sf) is a complete
+interactive inventory system. It demonstrates globals, state parameters,
+state-local variables, `requires`, `if`/`else`, short-circuit `and`/`or`,
+`input`, and the native string, persistence, tracing, and transaction
+operations. It reads commands from stdin one per line and ends at EOF:
+
+```
+printf 'add widget 7\nadd gadget 2\nsell widget 2\nsell gadget 1\nreport\nsave\nquit\n' \
+  | ./run examples/inventory_checkout.sf
+```
+
+A sale runs inside a global transaction: `checkpoint()` snapshots the
+inventory, and the sale is kept with `commit()` or undone with `rollback()`
+when it would push revenue past a cap. The quantity is converted from input
+with `toNumber`, which accepts any finite signed decimal value in the supported
+format.
+`save`/`load` persist the globals to `build/inventory.dat`, and `report` prints
+`trace()` of the states visited.
+
+```
+== StateFlow inventory checkout ==
+Commands: add <widget|gadget> <qty> | sell <widget|gadget> <qty> | report | save | load | quit
+> Added 7 widget(s). Widgets now: 7
+> Added 2 gadget(s). Gadgets now: 2
+> Sold 2 widget(s) for 20. Revenue: 20
+> Sold 1 gadget(s) for 25. Revenue: 45
+> -- report --
+widgets: 5
+gadgets: 1
+revenue: 45
+visited: START -> PROMPT -> HANDLE -> ADD -> PROMPT -> HANDLE -> ADD -> PROMPT -> HANDLE -> SELL -> PROMPT -> HANDLE -> SELL -> PROMPT -> REPORT
+------------
+> Saved inventory to build/inventory.dat
+> Final: widgets=5, gadgets=1, revenue=45
+Path: START -> PROMPT -> HANDLE -> ADD -> PROMPT -> HANDLE -> ADD -> PROMPT -> HANDLE -> SELL -> PROMPT -> HANDLE -> SELL -> PROMPT -> REPORT -> PROMPT -> SAVE -> PROMPT -> FINISH
+```
+
 ## Design rationale
 
 StateFlow was designed around the idea that some programs naturally move through a sequence of stages. Instead of treating this movement as ordinary control flow hidden inside conditionals and loops, the language makes the current state and transitions between states explicit through `state` and `goto`. This was chosen because the intended programs include interactive applications, transaction workflows, menu-driven programs, quizzes, and other programs where execution naturally moves from one stage to another. Requiring a `START` state as the entry point and an `END` state as the termination point further makes the overall flow of an executable StateFlow program explicit.
@@ -541,8 +608,8 @@ The implementation is written in Kotlin, while StateFlow itself remains independ
 
 - StateFlow intentionally omits user-defined functions and `return`. States
   and `goto` provide control flow, and `goto` arguments pass values to state
-  parameters. Native calls are limited to `contains`, `replace`, and the
-  global transaction operations.
+  parameters. Native calls provide string operations, numeric conversion,
+  state tracing, global persistence, and global transactions.
 - The REPL is line-oriented and does not accept file-level `global` or `state` declarations.
 - Whole numbers of magnitude 10^15 or more, and very small fractions, print in Kotlin's scientific notation (`1.0E15`) instead of plain digits.
 - Leading-dot decimal literals (`.42`) are not recognized as one token.
@@ -560,4 +627,4 @@ The implementation is written in Kotlin, while StateFlow itself remains independ
 | Lab 2 | Added the recursive-descent expression parser and AST, plus `AstPrinter` for `--parse` output. Expressions must end with `;`. |
 | Lab 3 | Added expression evaluation, runtime errors with line numbers, `--eval`, and REPL value printing. `+` concatenates when either operand is a string; truthiness, value printing, operator typing, and division by zero are specified in Semantics. |
 | Lab 4 | Added statement parsing and execution, lexical block scopes, local and global variables, state parameters and transitions, `requires`, and static state-flow checks. Global values are stored separately from local bindings and support save/load operations. |
-| Lab 5 | Added conditionals, loops, and short-circuit logical operators. Added native built-ins `contains`, `replace`, `checkpoint`, `rollback`, and `commit`; user-defined functions and `return` are not implemented. |
+| Lab 5 | Added conditionals, loops, and short-circuit logical operators. Added native string, numeric-conversion, tracing, persistence, and transaction built-ins; user-defined functions and `return` are not implemented. |
