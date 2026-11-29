@@ -2,11 +2,11 @@ import kotlin.math.abs
 import kotlin.math.floor
 
 class Interpreter {
-    // outermost scope, global variables live here
-    private val globals = Environment()
+    private val globals = HashMap<String, Any?>()
+    private val replEnvironment = Environment()
 
     // scope currently in use
-    private var environment = globals
+    private var environment = replEnvironment
 
     // all states by name, so goto can find its target
     private val states = HashMap<String, Statement.State>()
@@ -40,6 +40,7 @@ class Interpreter {
         is Expr.Variable -> evalVariable(expr)
         is Expr.Assign -> evalAssign(expr)
         is Expr.Logical -> evalLogical(expr)
+        is Expr.Call -> evalCall(expr)
         is Expr.Input -> evalInput(expr)
     }
 
@@ -127,12 +128,13 @@ class Interpreter {
     }
 
     // look up value of variable by the name
-    private fun evalVariable(expr: Expr.Variable): Any? =
+    private fun evalVariable(expr: Expr.Variable): Any? {
         if (environment.isDefinedInChain(expr.name.lexeme)) {
-            environment.get(expr.name)
-        } else {
-            globals.get(expr.name)
+            return environment.get(expr.name)
         }
+        if (globals.containsKey(expr.name.lexeme)) return globals[expr.name.lexeme]
+        throw RuntimeError(expr.name, "Undefined variable '${expr.name.lexeme}'.")
+    }
 
 
     private fun evalAssign(expr: Expr.Assign): Any? {
@@ -141,8 +143,10 @@ class Interpreter {
         val value = evaluate(expr.value)
         if (environment.isDefinedInChain(expr.name.lexeme)) {
             environment.assign(expr.name, value)
+        } else if (globals.containsKey(expr.name.lexeme)) {
+            globals[expr.name.lexeme] = value
         } else {
-            globals.assign(expr.name, value)
+            throw RuntimeError(expr.name, "Undefined variable '${expr.name.lexeme}'.")
         }
 
         return value
@@ -156,6 +160,24 @@ class Interpreter {
             TokenType.OR -> if (isTruthy(left)) left else evaluate(expr.right)
             else -> throw RuntimeError(expr.operator, "Unknown logical operator.")
         }
+    }
+
+    private fun evalCall(expr: Expr.Call): Any? {
+        // only a built-in name can be called
+        val callee = expr.callee
+        val name = (callee as? Expr.Variable)?.name
+            ?: throw RuntimeError(expr.paren, "Can only call functions.")
+        val native = Natives.functions[name.type]
+            ?: throw RuntimeError(expr.paren, "Can only call functions.")
+
+        // evaluate the arguments left to right, then check how many there are
+        val args = expr.arguments.map { evaluate(it) }
+        if (args.size != native.arity) {
+            throw RuntimeError(expr.paren, "${name.lexeme} expects ${native.arity} argument(s) but got ${args.size}.")
+        }
+
+        // run it
+        return native.run(args, expr.paren)
     }
 
     private fun evalInput(expr: Expr.Input): Any? {
@@ -195,7 +217,7 @@ class Interpreter {
             return false
         } finally {
             // reset even after an error
-            environment = globals
+            environment = replEnvironment
             currentState = null
         }
     }
@@ -245,17 +267,17 @@ class Interpreter {
             return false
         } finally {
             // never stay inside a block after an error
-            environment = globals
+            environment = replEnvironment
         }
     }
 
     private fun defineGlobal(stmt: Statement.Global) {
         // same name twice in the global scope is an error
-        if (globals.isDefinedHere(stmt.name.lexeme)) {
+        if (globals.containsKey(stmt.name.lexeme)) {
             throw RuntimeError(stmt.name, "Variable '${stmt.name.lexeme}' is already declared in this scope.")
         }
         val value = if (stmt.initializer != null) evaluate(stmt.initializer) else null
-        globals.define(stmt.name.lexeme, value)
+        globals[stmt.name.lexeme] = value
     }
 
     // run statements in a new scope, then always go back to the old one

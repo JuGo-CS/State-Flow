@@ -26,6 +26,8 @@ class Scanner(private val source: String) {
             "requires" to TokenType.REQUIRES,
             "input" to TokenType.INPUT,
             "global" to TokenType.GLOBAL,
+            "contains" to TokenType.CONTAINS,
+            "replace" to TokenType.REPLACE,
         )
     }
 
