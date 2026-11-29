@@ -269,7 +269,9 @@ class Interpreter {
         try {
             // remember every state by name
             for (s in statements) {
-                if (s is Statement.State) states[s.name.lexeme] = s
+                if (s is Statement.State) {
+                    states[s.name.lexeme] = s
+                }
             }
 
             // define globals first, in file order
