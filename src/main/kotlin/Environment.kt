@@ -1,8 +1,9 @@
 class Environment(private val enclosing: Environment? = null) {
     private val values = HashMap<String, Any?>()
+    private val globals: HashMap<String, Any?> = enclosing?.globals ?: HashMap()
 
     // create or overwrite a binding in THIS scope only (never looks outward)
-    fun define(name: String, value: Any?) {
+    fun defineLocal(name: String, value: Any?) {
         values[name] = value
     }
 
@@ -14,17 +15,17 @@ class Environment(private val enclosing: Environment? = null) {
         isDefinedHere(name) || enclosing?.isDefinedInChain(name) == true
 
     // read a variable, searching outward through enclosing scopes
-    fun get(name: Token): Any? {
+    fun getLocal(name: Token): Any? {
         // found here
         if (values.containsKey(name.lexeme)) return values[name.lexeme]
         // not here: ask the surrounding scope
-        if (enclosing != null) return enclosing.get(name)
+        if (enclosing != null) return enclosing.getLocal(name)
         // nowhere
         throw RuntimeError(name, "Undefined variable '${name.lexeme}'.")
     }
 
     // update an existing variable, searching outward. Never creates one.
-    fun assign(name: Token, value: Any?) {
+    fun assignLocal(name: Token, value: Any?) {
         // found here: update it
         if (values.containsKey(name.lexeme)) {
             values[name.lexeme] = value
@@ -32,10 +33,35 @@ class Environment(private val enclosing: Environment? = null) {
         }
         // not here: update it in the surrounding scope
         if (enclosing != null) {
-            enclosing.assign(name, value)
+            enclosing.assignLocal(name, value)
             return
         }
         // nowhere: assignment does not create a variable
         throw RuntimeError(name, "Undefined variable '${name.lexeme}'.")
+    }
+
+    fun defineGlobal(name: String, value: Any?) {
+        globals[name] = value
+    }
+
+    fun isGlobalDefined(name: String): Boolean = globals.containsKey(name)
+
+    fun getGlobal(name: Token): Any? {
+        if (globals.containsKey(name.lexeme)) return globals[name.lexeme]
+        throw RuntimeError(name, "Undefined variable '${name.lexeme}'.")
+    }
+
+    fun assignGlobal(name: Token, value: Any?) {
+        if (!globals.containsKey(name.lexeme)) {
+            throw RuntimeError(name, "Undefined variable '${name.lexeme}'.")
+        }
+        globals[name.lexeme] = value
+    }
+
+    fun saveGlobals(): Map<String, Any?> = HashMap(globals)
+
+    fun loadGlobals(snapshot: Map<String, Any?>) {
+        globals.clear()
+        globals.putAll(snapshot)
     }
 }
