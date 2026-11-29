@@ -1,0 +1,5 @@
+Token(type=CONTAINS, lexeme=contains, literal=null, line=1)
+Token(type=REPLACE, lexeme=replace, literal=null, line=1)
+Token(type=IDENTIFIER, lexeme=containsSuffix, literal=null, line=1)
+Token(type=IDENTIFIER, lexeme=replaceSuffix, literal=null, line=1)
+Token(type=EOF, lexeme=, literal=null, line=2)
