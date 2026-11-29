@@ -61,4 +61,25 @@ class StateGraph(statements: List<Statement>) {
         collect(statements)
         return targets
     }
+
+    // Build Mermaid state diagram (static, no runtime counts)
+    fun buildMermaidDiagram(): String {
+        val lines = mutableListOf<String>()
+
+        lines.add("stateDiagram")
+        lines.add("    [*] --> START")
+
+        for (stateName in stateOrder) {
+            val state = states[stateName]!!
+            val targets = collectGotoTargets(state.body)
+
+            for (target in targets) {
+                lines.add("    $stateName --> $target")
+            }
+        }
+
+        lines.add("    END --> [*]")
+
+        return lines.joinToString("\n")
+    }
 }

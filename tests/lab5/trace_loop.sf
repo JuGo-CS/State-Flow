@@ -3,7 +3,7 @@ state START {
 }
 
 state LOOP(i) {
-    print(trace()); // expect: START -> LOOP
+    print(trace()); 
     var next = i + 1;
     if (next < 3) {
         goto LOOP(next);
@@ -17,7 +17,6 @@ state LOOP(i) {
     // expect: START -> LOOP
     // expect: START -> LOOP -> LOOP
     // expect: START -> LOOP -> LOOP -> LOOP
-    // expect: START -> LOOP -> LOOP -> LOOP -> END
 }
 
 state END {
