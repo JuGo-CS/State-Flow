@@ -26,6 +26,13 @@ class Scanner(private val source: String) {
             "requires" to TokenType.REQUIRES,
             "input" to TokenType.INPUT,
             "global" to TokenType.GLOBAL,
+            // Native string functions
+            "len" to TokenType.LEN,
+            "trim" to TokenType.TRIM,
+            "toLower" to TokenType.TO_LOWER,
+            "toUpper" to TokenType.TO_UPPER,
+            "startsWith" to TokenType.STARTS_WITH,
+            "contains" to TokenType.CONTAINS,
         )
     }
 

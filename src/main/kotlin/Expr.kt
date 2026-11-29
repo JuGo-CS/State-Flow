@@ -10,6 +10,8 @@ sealed class Expr {
     data class Logical(val left: Expr, val operator: Token, val right: Expr) : Expr()
 
     data class Input(val keyword: Token, val prompt: Expr?) : Expr()
+    
+    data class Call(val name: Token, val arguments: List<Expr>) : Expr()
 }
 
 data class Program(val expressions: List<Expr>)

@@ -1,0 +1,13 @@
+state START {
+    // Normal cases
+    print(toLower("HELLO")); // expect: hello
+    print(toLower("hello")); // expect: hello
+    print(toLower("Hello World")); // expect: hello world
+    print(toLower("")); // expect:
+    print(toLower("123ABC")); // expect: 123abc
+    print(toLower("TEST")); // expect: test
+    goto END;
+}
+
+state END {
+}

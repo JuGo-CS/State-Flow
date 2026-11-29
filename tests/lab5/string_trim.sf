@@ -1,0 +1,13 @@
+state START {
+    // Normal cases
+    print(trim("  hello  ")); // expect: hello
+    print(trim("hello")); // expect: hello
+    print(trim("")); // expect:
+    print(trim("  \t\n  ")); // expect:
+    print(trim("\t\nhello\t\n")); // expect: hello
+    print(trim("  hello world  ")); // expect: hello world
+    goto END;
+}
+
+state END {
+}

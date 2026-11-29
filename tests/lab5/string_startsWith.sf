@@ -1,0 +1,15 @@
+state START {
+    // Normal cases
+    print(startsWith("hello", "he")); // expect: true
+    print(startsWith("hello", "hello")); // expect: true
+    print(startsWith("hello", "")); // expect: true
+    print(startsWith("hello", "world")); // expect: false
+    print(startsWith("hello", "HE")); // expect: false
+    print(startsWith("", "")); // expect: true
+    print(startsWith("", "a")); // expect: false
+    print(startsWith("hello world", "hello")); // expect: true
+    goto END;
+}
+
+state END {
+}

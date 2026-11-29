@@ -41,6 +41,7 @@ class Interpreter {
         is Expr.Assign -> evalAssign(expr)
         is Expr.Logical -> evalLogical(expr)
         is Expr.Input -> evalInput(expr)
+        is Expr.Call -> evalCall(expr)
     }
 
     // return immediately if literal
@@ -167,6 +168,90 @@ class Interpreter {
 
         // one line of text, or nil when there is no more input
         return readlnOrNull()
+    }
+
+    private fun evalCall(expr: Expr.Call): Any? {
+        val functionName = expr.name.lexeme
+        val args = expr.arguments.map { evaluate(it) }
+
+        return when (functionName) {
+            "len" -> evalLen(expr.name, args)
+            "trim" -> evalTrim(expr.name, args)
+            "toLower" -> evalToLower(expr.name, args)
+            "toUpper" -> evalToUpper(expr.name, args)
+            "startsWith" -> evalStartsWith(expr.name, args)
+            "contains" -> evalContains(expr.name, args)
+            else -> throw RuntimeError(expr.name, "Unknown function '$functionName'.")
+        }
+    }
+
+    // len(str) -> number
+    private fun evalLen(token: Token, args: List<Any?>): Any? {
+        checkArity(token, args, 1)
+        checkStringArg(token, args[0], "len")
+        return (args[0] as String).length.toDouble()
+    }
+
+    // trim(str) -> string
+    private fun evalTrim(token: Token, args: List<Any?>): Any? {
+        checkArity(token, args, 1)
+        checkStringArg(token, args[0], "trim")
+        return (args[0] as String).trim()
+    }
+
+    // toLower(str) -> string
+    private fun evalToLower(token: Token, args: List<Any?>): Any? {
+        checkArity(token, args, 1)
+        checkStringArg(token, args[0], "toLower")
+        return (args[0] as String).toLowerCase()
+    }
+
+    // toUpper(str) -> string
+    private fun evalToUpper(token: Token, args: List<Any?>): Any? {
+        checkArity(token, args, 1)
+        checkStringArg(token, args[0], "toUpper")
+        return (args[0] as String).toUpperCase()
+    }
+
+    // startsWith(str, prefix) -> boolean
+    private fun evalStartsWith(token: Token, args: List<Any?>): Any? {
+        checkArity(token, args, 2)
+        checkStringArg(token, args[0], "startsWith", "first")
+        checkStringArg(token, args[1], "startsWith", "second")
+        return (args[0] as String).startsWith(args[1] as String)
+    }
+
+    // contains(str, sub) -> boolean
+    private fun evalContains(token: Token, args: List<Any?>): Any? {
+        checkArity(token, args, 2)
+        checkStringArg(token, args[0], "contains", "first")
+        checkStringArg(token, args[1], "contains", "second")
+        return (args[1] as String).let { sub -> (args[0] as String).contains(sub) }
+    }
+
+    // Helper: validate argument count
+    private fun checkArity(token: Token, args: List<Any?>, expected: Int) {
+        if (args.size != expected) {
+            throw RuntimeError(token, "Function expects $expected argument(s) but got ${args.size}.")
+        }
+    }
+
+    // Helper: validate argument is a string
+    private fun checkStringArg(token: Token, arg: Any?, functionName: String, argPosition: String = "only") {
+        if (arg !is String) {
+            throw RuntimeError(token, "Function '$functionName' expects a string as its $argPosition argument, got ${typeName(arg)}.")
+        }
+    }
+
+    // Helper: get type name for error messages
+    private fun typeName(value: Any?): String {
+        return when (value) {
+            null -> "nil"
+            is Boolean -> "boolean"
+            is Double -> "number"
+            is String -> "string"
+            else -> "unknown"
+        }
     }
 
     // run a whole program, false means a runtime error

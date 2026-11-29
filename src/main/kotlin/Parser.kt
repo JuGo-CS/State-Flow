@@ -134,6 +134,27 @@ open class Parser(private val tokens: List<Token>) {
             return Expr.Input(keyword, prompt)
         }
 
+        // Native string functions: len, trim, toLower, toUpper, startsWith, contains
+        if (match(
+                TokenType.LEN, TokenType.TRIM, TokenType.TO_LOWER, TokenType.TO_UPPER,
+                TokenType.STARTS_WITH, TokenType.CONTAINS
+            )
+        ) {
+            val keyword = previous()
+            consume(TokenType.LEFT_PAREN, "Expect '(' after '${keyword.lexeme}'.")
+            val arguments = mutableListOf<Expr>()
+            if (!check(TokenType.RIGHT_PAREN)) {
+                do {
+                    if (arguments.size >= 255) {
+                        throw error(peek(), "Can't have more than 255 arguments.")
+                    }
+                    arguments.add(expression())
+                } while (match(TokenType.COMMA))
+            }
+            consume(TokenType.RIGHT_PAREN, "Expect ')' after arguments.")
+            return Expr.Call(keyword, arguments)
+        }
+
         if (match(TokenType.LEFT_PAREN)) {
             val expr = expression()
             consume(TokenType.RIGHT_PAREN, "Expect ')' after expression.")

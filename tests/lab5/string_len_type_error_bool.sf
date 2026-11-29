@@ -1,0 +1,8 @@
+state START {
+    // Type errors for len with boolean - expect runtime error exit code 70
+    print(len(true)); // expect runtime error: Function 'len' expects a string as its only argument, got boolean.
+    goto END;
+}
+
+state END {
+}
