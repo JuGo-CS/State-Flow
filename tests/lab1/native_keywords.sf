@@ -1,1 +1,1 @@
-contains replace containsSuffix replaceSuffix
+contains replace checkpoint rollback commit containsSuffix replaceSuffix
