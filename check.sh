@@ -1,5 +1,14 @@
 set -e
 
+run_suite() {
+    local target="$1"
+    if [[ "$target" == *lab5* ]]; then
+        python3 run_tests.py "$target" </dev/null
+    else
+        python3 run_tests.py "$target"
+    fi
+}
+
 # Check if an argument was provided
 if [ -n "$1" ]; then
     # If the argument doesn't already start with 'tests/', add it
@@ -10,7 +19,7 @@ if [ -n "$1" ]; then
     fi
     
     echo "Running tests for: $TARGET"
-    python3 run_tests.py "$TARGET"
+    run_suite "$TARGET"
 else
     # No arguments (./check) -> Loop through and test all lab folders
     echo "No target specified. Checking all test folders..."
@@ -25,6 +34,6 @@ else
         echo "========================================"
         
         # Run the Python test script on the current folder
-        python3 run_tests.py "$dir"
+        run_suite "$dir"
     done
 fi

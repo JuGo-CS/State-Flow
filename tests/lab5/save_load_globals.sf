@@ -1,0 +1,21 @@
+global count = 42;
+global message = "hello";
+global flag = true;
+global empty = nil;
+
+state START {
+    print(saveGlobals("build/test_globals.dat")); // expect: nil
+    count = 100;
+    message = "changed";
+    flag = false;
+    empty = "not nil anymore";
+    print(loadGlobals("build/test_globals.dat")); // expect: true
+    print(count);      // expect: 42
+    print(message);    // expect: hello
+    print(flag);       // expect: true
+    print(empty);      // expect: nil
+    goto END;
+}
+
+state END {
+}

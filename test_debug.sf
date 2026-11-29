@@ -1,0 +1,7 @@
+state START {
+    saveGlobals("test.dat");
+    goto END;
+}
+
+state END {
+}

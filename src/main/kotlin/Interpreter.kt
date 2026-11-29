@@ -1,5 +1,7 @@
 import kotlin.math.abs
 import kotlin.math.floor
+import java.io.File
+import java.io.IOException
 
 class Interpreter {
     // outermost scope, global variables live here
@@ -185,6 +187,8 @@ class Interpreter {
             "startsWith" -> evalStartsWith(expr.name, args)
             "contains" -> evalContains(expr.name, args)
             "trace" -> evalTrace(expr.name, args)
+            "saveGlobals" -> evalSaveGlobals(expr.name, args)
+            "loadGlobals" -> evalLoadGlobals(expr.name, args)
             else -> throw RuntimeError(expr.name, "Unknown function '$functionName'.")
         }
     }
@@ -237,6 +241,117 @@ class Interpreter {
     private fun evalTrace(token: Token, args: List<Any?>): Any? {
         checkArity(token, args, 0)
         return stateHistory.joinToString(" -> ")
+    }
+
+    // saveGlobals(filename) -> nil
+    private fun evalSaveGlobals(token: Token, args: List<Any?>): Any? {
+        checkArity(token, args, 1)
+        checkStringArg(token, args[0], "saveGlobals")
+
+        val filename = args[0] as String
+        val lines = mutableListOf<String>()
+
+        for ((name, value) in globals.getDefinedInThisScope()) {
+            val type = when (value) {
+                null -> "NIL"
+                is Boolean -> "BOOL"
+                is Double -> "NUM"
+                is String -> "STR"
+                else -> "UNKNOWN"
+            }
+
+            val escapedValue = when (value) {
+                null -> ""
+                is String -> value
+                    .replace("\\", "\\\\")
+                    .replace("\n", "\\n")
+                    .replace("\r", "\\r")
+                else -> stringify(value)
+            }
+
+            lines.add("$name|$type|$escapedValue")
+        }
+
+        try {
+            File(filename).writeText(lines.joinToString("\n"))
+        } catch (e: IOException) {
+            throw RuntimeError(token, "Failed to write globals file: ${e.message}")
+        }
+
+        return null
+    }
+
+    // Single-pass string unescape for the globals file format.
+    // Handles \n -> newline, \r -> carriage return, \\ -> backslash
+    // without corrupting literal \n or \r sequences like in "C:\new".
+    private fun unescapeString(s: String): String {
+        val result = StringBuilder()
+        var i = 0
+        while (i < s.length) {
+            val ch = s[i]
+            if (ch == '\\' && i + 1 < s.length) {
+                val next = s[i + 1]
+                when (next) {
+                    'n' -> { result.append('\n'); i += 2 }
+                    'r' -> { result.append('\r'); i += 2 }
+                    '\\' -> { result.append('\\'); i += 2 }
+                    else -> { result.append(ch); i++ }
+                }
+            } else {
+                result.append(ch)
+                i++
+            }
+        }
+        return result.toString()
+    }
+
+    // loadGlobals(filename) -> boolean
+    private fun evalLoadGlobals(token: Token, args: List<Any?>): Any? {
+        checkArity(token, args, 1)
+        checkStringArg(token, args[0], "loadGlobals")
+
+        val filename = args[0] as String
+        val file = File(filename)
+
+        if (!file.exists()) {
+            return false
+        }
+
+        val content: String
+        try {
+            content = file.readText()
+        } catch (e: IOException) {
+            throw RuntimeError(token, "Failed to read globals file: ${e.message}")
+        }
+
+        for (line in content.lines()) {
+            if (line.isBlank()) continue
+
+            val parts = line.split("|", limit = 3)
+            if (parts.size != 3) {
+                throw RuntimeError(token, "Corrupted globals file: invalid line format")
+            }
+
+            val name = parts[0]
+            val type = parts[1]
+            val valueStr = parts[2]
+
+            // Only update if the global is already declared
+            if (globals.isDefinedHere(name)) {
+                val value = when (type) {
+                    "NIL" -> null
+                    "BOOL" -> valueStr.toBooleanStrictOrNull()
+                        ?: throw RuntimeError(token, "Corrupted globals file: invalid boolean '$valueStr'")
+                    "NUM" -> valueStr.toDoubleOrNull()
+                        ?: throw RuntimeError(token, "Corrupted globals file: invalid number '$valueStr'")
+                    "STR" -> unescapeString(valueStr)
+                    else -> throw RuntimeError(token, "Corrupted globals file: unknown type '$type'")
+                }
+                globals.assign(Token(TokenType.IDENTIFIER, name, null, 0), value)
+            }
+        }
+
+        return true
     }
 
     // Helper: validate argument count

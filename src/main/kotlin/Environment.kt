@@ -38,4 +38,7 @@ class Environment(private val enclosing: Environment? = null) {
         // nowhere: assignment does not create a variable
         throw RuntimeError(name, "Undefined variable '${name.lexeme}'.")
     }
+
+    // get all variables defined in THIS scope (not enclosing scopes)
+    fun getDefinedInThisScope(): Map<String, Any?> = values.toMap()
 }

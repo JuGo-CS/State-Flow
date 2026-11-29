@@ -35,6 +35,9 @@ class Scanner(private val source: String) {
             "contains" to TokenType.CONTAINS,
             // Runtime introspection
             "trace" to TokenType.TRACE,
+            // Global persistence
+            "saveGlobals" to TokenType.SAVE_GLOBALS,
+            "loadGlobals" to TokenType.LOAD_GLOBALS,
         )
     }
 

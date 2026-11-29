@@ -20,6 +20,8 @@ enum class TokenType {
     LEN, TRIM, TO_LOWER, TO_UPPER, STARTS_WITH, CONTAINS,
     // Runtime introspection
     TRACE,
+    // Global persistence
+    SAVE_GLOBALS, LOAD_GLOBALS,
 
     EOF
 }

@@ -1,0 +1,15 @@
+global path = "C:\\new\\path";
+global mixed = "literal\\nnotnewline";
+
+state START {
+    print(saveGlobals("build/test_escaping.dat")); // expect: nil
+    path = "changed";
+    mixed = "changed";
+    print(loadGlobals("build/test_escaping.dat")); // expect: true
+    print(path);        // expect: C:\new\path
+    print(mixed);       // expect: literal\nnotnewline
+    goto END;
+}
+
+state END {
+}
