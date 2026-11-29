@@ -33,6 +33,11 @@ class Scanner(private val source: String) {
             "toUpper" to TokenType.TO_UPPER,
             "startsWith" to TokenType.STARTS_WITH,
             "contains" to TokenType.CONTAINS,
+            "replace" to TokenType.REPLACE,
+            // Global transactions
+            "checkpoint" to TokenType.CHECKPOINT,
+            "rollback" to TokenType.ROLLBACK,
+            "commit" to TokenType.COMMIT,
             // Runtime introspection
             "trace" to TokenType.TRACE,
             // Global persistence

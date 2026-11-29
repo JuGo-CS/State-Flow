@@ -4,11 +4,12 @@ import java.io.File
 import java.io.IOException
 
 class Interpreter {
-    // outermost scope, global variables live here
-    private val globals = Environment()
+    private var globalEnvironment = Environment()
+    private var nativeRuntime = NativeRuntime(globalEnvironment, this)
+    private var replEnvironment = Environment(globalEnvironment)
 
     // scope currently in use
-    private var environment = globals
+    private var environment = replEnvironment
 
     // all states by name, so goto can find its target
     private val states = HashMap<String, Statement.State>()
@@ -45,8 +46,8 @@ class Interpreter {
         is Expr.Variable -> evalVariable(expr)
         is Expr.Assign -> evalAssign(expr)
         is Expr.Logical -> evalLogical(expr)
-        is Expr.Input -> evalInput(expr)
         is Expr.Call -> evalCall(expr)
+        is Expr.Input -> evalInput(expr)
     }
 
     // return immediately if literal
@@ -133,12 +134,12 @@ class Interpreter {
     }
 
     // look up value of variable by the name
-    private fun evalVariable(expr: Expr.Variable): Any? =
+    private fun evalVariable(expr: Expr.Variable): Any? {
         if (environment.isDefinedInChain(expr.name.lexeme)) {
-            environment.get(expr.name)
-        } else {
-            globals.get(expr.name)
+            return environment.getLocal(expr.name)
         }
+        return globalEnvironment.getGlobal(expr.name)
+    }
 
 
     private fun evalAssign(expr: Expr.Assign): Any? {
@@ -146,9 +147,9 @@ class Interpreter {
         // compute right side and store
         val value = evaluate(expr.value)
         if (environment.isDefinedInChain(expr.name.lexeme)) {
-            environment.assign(expr.name, value)
+            environment.assignLocal(expr.name, value)
         } else {
-            globals.assign(expr.name, value)
+            globalEnvironment.assignGlobal(expr.name, value)
         }
 
         return value
@@ -164,6 +165,24 @@ class Interpreter {
         }
     }
 
+    private fun evalCall(expr: Expr.Call): Any? {
+        // only a built-in name can be called
+        val callee = expr.callee
+        val name = (callee as? Expr.Variable)?.name
+            ?: throw RuntimeError(expr.paren, "Can only call functions.")
+        val native = Natives.functions[name.type]
+            ?: throw RuntimeError(expr.paren, "Can only call functions.")
+
+        // evaluate the arguments left to right, then check how many there are
+        val args = expr.arguments.map { evaluate(it) }
+        if (args.size != native.arity) {
+            throw RuntimeError(expr.paren, "Function expects ${native.arity} argument(s) but got ${args.size}.")
+        }
+
+        // run it
+        return native.run(args, expr.paren, nativeRuntime)
+    }
+
     private fun evalInput(expr: Expr.Input): Any? {
         // show the prompt first, if there is one
         if (expr.prompt != null) {
@@ -175,83 +194,14 @@ class Interpreter {
         return readlnOrNull()
     }
 
-    private fun evalCall(expr: Expr.Call): Any? {
-        val functionName = expr.name.lexeme
-        val args = expr.arguments.map { evaluate(it) }
-
-        return when (functionName) {
-            "len" -> evalLen(expr.name, args)
-            "trim" -> evalTrim(expr.name, args)
-            "toLower" -> evalToLower(expr.name, args)
-            "toUpper" -> evalToUpper(expr.name, args)
-            "startsWith" -> evalStartsWith(expr.name, args)
-            "contains" -> evalContains(expr.name, args)
-            "trace" -> evalTrace(expr.name, args)
-            "saveGlobals" -> evalSaveGlobals(expr.name, args)
-            "loadGlobals" -> evalLoadGlobals(expr.name, args)
-            else -> throw RuntimeError(expr.name, "Unknown function '$functionName'.")
-        }
-    }
-
-    // len(str) -> number
-    private fun evalLen(token: Token, args: List<Any?>): Any? {
-        checkArity(token, args, 1)
-        checkStringArg(token, args[0], "len")
-        return (args[0] as String).length.toDouble()
-    }
-
-    // trim(str) -> string
-    private fun evalTrim(token: Token, args: List<Any?>): Any? {
-        checkArity(token, args, 1)
-        checkStringArg(token, args[0], "trim")
-        return (args[0] as String).trim()
-    }
-
-    // toLower(str) -> string
-    private fun evalToLower(token: Token, args: List<Any?>): Any? {
-        checkArity(token, args, 1)
-        checkStringArg(token, args[0], "toLower")
-        return (args[0] as String).toLowerCase()
-    }
-
-    // toUpper(str) -> string
-    private fun evalToUpper(token: Token, args: List<Any?>): Any? {
-        checkArity(token, args, 1)
-        checkStringArg(token, args[0], "toUpper")
-        return (args[0] as String).toUpperCase()
-    }
-
-    // startsWith(str, prefix) -> boolean
-    private fun evalStartsWith(token: Token, args: List<Any?>): Any? {
-        checkArity(token, args, 2)
-        checkStringArg(token, args[0], "startsWith", "first")
-        checkStringArg(token, args[1], "startsWith", "second")
-        return (args[0] as String).startsWith(args[1] as String)
-    }
-
-    // contains(str, sub) -> boolean
-    private fun evalContains(token: Token, args: List<Any?>): Any? {
-        checkArity(token, args, 2)
-        checkStringArg(token, args[0], "contains", "first")
-        checkStringArg(token, args[1], "contains", "second")
-        return (args[1] as String).let { sub -> (args[0] as String).contains(sub) }
-    }
-
     // trace() -> string (state history joined by " -> ")
-    private fun evalTrace(token: Token, args: List<Any?>): Any? {
-        checkArity(token, args, 0)
-        return stateHistory.joinToString(" -> ")
-    }
+    fun stateTrace(): String = stateHistory.joinToString(" -> ")
 
     // saveGlobals(filename) -> nil
-    private fun evalSaveGlobals(token: Token, args: List<Any?>): Any? {
-        checkArity(token, args, 1)
-        checkStringArg(token, args[0], "saveGlobals")
-
-        val filename = args[0] as String
+    internal fun saveGlobals(token: Token, filename: String, runtime: NativeRuntime) {
         val lines = mutableListOf<String>()
 
-        for ((name, value) in globals.getDefinedInThisScope()) {
+        for ((name, value) in runtime.getDefinedGlobals()) {
             val type = when (value) {
                 null -> "NIL"
                 is Boolean -> "BOOL"
@@ -277,8 +227,6 @@ class Interpreter {
         } catch (e: IOException) {
             throw RuntimeError(token, "Failed to write globals file: ${e.message}")
         }
-
-        return null
     }
 
     // Single-pass string unescape for the globals file format.
@@ -306,11 +254,7 @@ class Interpreter {
     }
 
     // loadGlobals(filename) -> boolean
-    private fun evalLoadGlobals(token: Token, args: List<Any?>): Any? {
-        checkArity(token, args, 1)
-        checkStringArg(token, args[0], "loadGlobals")
-
-        val filename = args[0] as String
+    internal fun loadGlobals(token: Token, filename: String, runtime: NativeRuntime): Boolean {
         val file = File(filename)
 
         if (!file.exists()) {
@@ -337,7 +281,7 @@ class Interpreter {
             val valueStr = parts[2]
 
             // Only update if the global is already declared
-            if (globals.isDefinedHere(name)) {
+            if (runtime.isGlobalDefined(name)) {
                 val value = when (type) {
                     "NIL" -> null
                     "BOOL" -> valueStr.toBooleanStrictOrNull()
@@ -347,40 +291,21 @@ class Interpreter {
                     "STR" -> unescapeString(valueStr)
                     else -> throw RuntimeError(token, "Corrupted globals file: unknown type '$type'")
                 }
-                globals.assign(Token(TokenType.IDENTIFIER, name, null, 0), value)
+                runtime.assignGlobal(name, value)
             }
         }
 
         return true
     }
 
-    // Helper: validate argument count
-    private fun checkArity(token: Token, args: List<Any?>, expected: Int) {
-        if (args.size != expected) {
-            throw RuntimeError(token, "Function expects $expected argument(s) but got ${args.size}.")
-        }
-    }
-
-    // Helper: validate argument is a string
-    private fun checkStringArg(token: Token, arg: Any?, functionName: String, argPosition: String = "only") {
-        if (arg !is String) {
-            throw RuntimeError(token, "Function '$functionName' expects a string as its $argPosition argument, got ${typeName(arg)}.")
-        }
-    }
-
-    // Helper: get type name for error messages
-    private fun typeName(value: Any?): String {
-        return when (value) {
-            null -> "nil"
-            is Boolean -> "boolean"
-            is Double -> "number"
-            is String -> "string"
-            else -> "unknown"
-        }
-    }
-
     // run a whole program, false means a runtime error
     fun runProgram(statements: List<Statement>): Boolean {
+        // a fresh globals store per run, so a previous run's values never leak in
+        globalEnvironment = Environment()
+        nativeRuntime = NativeRuntime(globalEnvironment, this)
+        replEnvironment = Environment(globalEnvironment)
+        environment = replEnvironment
+
         try {
             // remember every state by name
             for (s in statements) {
@@ -410,7 +335,7 @@ class Interpreter {
             return false
         } finally {
             // reset even after an error
-            environment = globals
+            environment = replEnvironment
             currentState = null
         }
     }
@@ -427,9 +352,9 @@ class Interpreter {
             stateHistory.add(state.name.lexeme)
 
             // new scope for every entry into a state, parameters filled in
-            val stateEnv = Environment()
+            val stateEnv = Environment(globalEnvironment)
             for ((i, param) in state.params.withIndex()) {
-                stateEnv.define(param.lexeme, args[i])
+                stateEnv.defineLocal(param.lexeme, args[i])
             }
 
             try {
@@ -463,17 +388,17 @@ class Interpreter {
             return false
         } finally {
             // never stay inside a block after an error
-            environment = globals
+            environment = replEnvironment
         }
     }
 
     private fun defineGlobal(stmt: Statement.Global) {
         // same name twice in the global scope is an error
-        if (globals.isDefinedHere(stmt.name.lexeme)) {
+        if (globalEnvironment.isGlobalDefined(stmt.name.lexeme)) {
             throw RuntimeError(stmt.name, "Variable '${stmt.name.lexeme}' is already declared in this scope.")
         }
         val value = if (stmt.initializer != null) evaluate(stmt.initializer) else null
-        globals.define(stmt.name.lexeme, value)
+        globalEnvironment.defineGlobal(stmt.name.lexeme, value)
     }
 
     // run statements in a new scope, then always go back to the old one
@@ -502,7 +427,7 @@ class Interpreter {
                     throw RuntimeError(stmt.name, "Variable '${stmt.name.lexeme}' is already declared in this scope.")
                 }
                 val value = if (stmt.initializer != null) evaluate(stmt.initializer) else null
-                environment.define(stmt.name.lexeme, value)
+                environment.defineLocal(stmt.name.lexeme, value)
             }
 
             // a block gets its own scope inside the current one

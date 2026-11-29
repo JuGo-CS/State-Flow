@@ -107,7 +107,29 @@ open class Parser(private val tokens: List<Token>) {
             val right = unary()
             return Expr.Unary(operator, right)
         }
-        return primary()
+        return call()
+    }
+
+    private fun call(): Expr {
+        var expr = primary()
+
+        // keep reading (args) after the name, so f(1)(2) also works
+        while (match(TokenType.LEFT_PAREN)) {
+            val paren = previous()
+
+            // read the arguments up to the closing )
+            val arguments = mutableListOf<Expr>()
+            if (!check(TokenType.RIGHT_PAREN)) {
+                do {
+                    arguments.add(expression())
+                } while (match(TokenType.COMMA))
+            }
+            consume(TokenType.RIGHT_PAREN, "Expect ')' after arguments.")
+
+            expr = Expr.Call(expr, paren, arguments)
+        }
+
+        return expr
     }
 
     private fun primary(): Expr {
@@ -119,7 +141,14 @@ open class Parser(private val tokens: List<Token>) {
             return Expr.Literal(previous().literal)
         }
 
-        if (match(TokenType.IDENTIFIER)) {
+        if (match(
+                TokenType.IDENTIFIER, TokenType.CONTAINS, TokenType.REPLACE,
+                TokenType.CHECKPOINT, TokenType.ROLLBACK, TokenType.COMMIT,
+                TokenType.LEN, TokenType.TRIM, TokenType.TO_LOWER, TokenType.TO_UPPER,
+                TokenType.STARTS_WITH, TokenType.TRACE,
+                TokenType.SAVE_GLOBALS, TokenType.LOAD_GLOBALS
+            )
+        ) {
             return Expr.Variable(previous())
         }
 
@@ -132,31 +161,6 @@ open class Parser(private val tokens: List<Token>) {
             }
             consume(TokenType.RIGHT_PAREN, "Expect ')' after input prompt.")
             return Expr.Input(keyword, prompt)
-        }
-
-        // Native string functions: len, trim, toLower, toUpper, startsWith, contains
-        // Runtime introspection: trace
-        // Global persistence
-        if (match(
-                TokenType.LEN, TokenType.TRIM, TokenType.TO_LOWER, TokenType.TO_UPPER,
-                TokenType.STARTS_WITH, TokenType.CONTAINS,
-                TokenType.TRACE,
-                TokenType.SAVE_GLOBALS, TokenType.LOAD_GLOBALS
-            )
-        ) {
-            val keyword = previous()
-            consume(TokenType.LEFT_PAREN, "Expect '(' after '${keyword.lexeme}'.")
-            val arguments = mutableListOf<Expr>()
-            if (!check(TokenType.RIGHT_PAREN)) {
-                do {
-                    if (arguments.size >= 255) {
-                        throw error(peek(), "Can't have more than 255 arguments.")
-                    }
-                    arguments.add(expression())
-                } while (match(TokenType.COMMA))
-            }
-            consume(TokenType.RIGHT_PAREN, "Expect ')' after arguments.")
-            return Expr.Call(keyword, arguments)
         }
 
         if (match(TokenType.LEFT_PAREN)) {

@@ -1,0 +1,19 @@
+global balance = 100;
+
+state START {
+    checkpoint();
+    balance = 75;
+    goto REVIEW;
+}
+
+state REVIEW {
+    rollback();
+    print(balance); // expect: 100
+    checkpoint();
+    balance = 110;
+    commit();
+    print(balance); // expect: 110
+    goto END;
+}
+
+state END {}

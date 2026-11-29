@@ -1,0 +1,7 @@
+state START {
+    checkpoint();
+    checkpoint(); // expect runtime error: Cannot create a checkpoint while another checkpoint is active.
+    goto END;
+}
+
+state END {}

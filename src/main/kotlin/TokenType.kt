@@ -18,10 +18,12 @@ enum class TokenType {
     STATE, GOTO, REQUIRES, INPUT, GLOBAL,
     // Native string functions
     LEN, TRIM, TO_LOWER, TO_UPPER, STARTS_WITH, CONTAINS,
+    REPLACE, CHECKPOINT, ROLLBACK, COMMIT,
     // Runtime introspection
     TRACE,
     // Global persistence
     SAVE_GLOBALS, LOAD_GLOBALS,
+    
 
     EOF
 }

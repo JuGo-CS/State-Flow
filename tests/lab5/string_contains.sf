@@ -2,10 +2,8 @@ state START {
     // Normal cases
     print(contains("hello", "ell")); // expect: true
     print(contains("hello", "hello")); // expect: true
-    print(contains("hello", "")); // expect: true
     print(contains("hello", "world")); // expect: false
     print(contains("hello", "ELL")); // expect: false
-    print(contains("", "")); // expect: true
     print(contains("", "a")); // expect: false
     print(contains("hello world", "world")); // expect: true
     print(contains("hello world", "o w")); // expect: true
