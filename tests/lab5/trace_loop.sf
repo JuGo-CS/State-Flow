@@ -1,0 +1,24 @@
+state START {
+    goto LOOP(0);
+}
+
+state LOOP(i) {
+    print(trace()); // expect: START -> LOOP
+    var next = i + 1;
+    if (next < 3) {
+        goto LOOP(next);
+    } else {
+        goto END;
+    }
+    // The above 3 print(trace()) execute 3 times (for i=0,1,2):
+    // Iteration 1: START -> LOOP 
+    // Iteration 2: START -> LOOP -> LOOP 
+    // Iteration 3: START -> LOOP -> LOOP -> LOOP 
+    // expect: START -> LOOP
+    // expect: START -> LOOP -> LOOP
+    // expect: START -> LOOP -> LOOP -> LOOP
+    // expect: START -> LOOP -> LOOP -> LOOP -> END
+}
+
+state END {
+}

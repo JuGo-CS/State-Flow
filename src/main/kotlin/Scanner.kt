@@ -33,6 +33,8 @@ class Scanner(private val source: String) {
             "toUpper" to TokenType.TO_UPPER,
             "startsWith" to TokenType.STARTS_WITH,
             "contains" to TokenType.CONTAINS,
+            // Runtime introspection
+            "trace" to TokenType.TRACE,
         )
     }
 

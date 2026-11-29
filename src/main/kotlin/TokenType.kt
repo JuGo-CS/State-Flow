@@ -18,6 +18,8 @@ enum class TokenType {
     STATE, GOTO, REQUIRES, INPUT, GLOBAL,
     // Native string functions
     LEN, TRIM, TO_LOWER, TO_UPPER, STARTS_WITH, CONTAINS,
+    // Runtime introspection
+    TRACE,
 
     EOF
 }

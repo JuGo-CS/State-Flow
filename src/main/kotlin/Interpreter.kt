@@ -14,6 +14,9 @@ class Interpreter {
     // state running now, null in the REPL
     private var currentState: Token? = null
 
+    // chronological history of state names entered (for trace())
+    private val stateHistory = mutableListOf<String>()
+
     // thrown by goto to leave the current state and enter another
     private class GotoSignal(val target: Statement.State, val arguments: List<Any?>) : RuntimeException()
 
@@ -181,6 +184,7 @@ class Interpreter {
             "toUpper" -> evalToUpper(expr.name, args)
             "startsWith" -> evalStartsWith(expr.name, args)
             "contains" -> evalContains(expr.name, args)
+            "trace" -> evalTrace(expr.name, args)
             else -> throw RuntimeError(expr.name, "Unknown function '$functionName'.")
         }
     }
@@ -229,6 +233,12 @@ class Interpreter {
         return (args[1] as String).let { sub -> (args[0] as String).contains(sub) }
     }
 
+    // trace() -> string (state history joined by " -> ")
+    private fun evalTrace(token: Token, args: List<Any?>): Any? {
+        checkArity(token, args, 0)
+        return stateHistory.joinToString(" -> ")
+    }
+
     // Helper: validate argument count
     private fun checkArity(token: Token, args: List<Any?>, expected: Int) {
         if (args.size != expected) {
@@ -267,6 +277,9 @@ class Interpreter {
                 if (s is Statement.Global) defineGlobal(s)
             }
 
+            // clear state history for this run
+            stateHistory.clear()
+
             // enter START
             val start = states[ReservedState.START.name]
             if (start == null) {
@@ -292,6 +305,9 @@ class Interpreter {
 
         while (true) {
             currentState = state.name
+
+            // record state entry in history (for trace())
+            stateHistory.add(state.name.lexeme)
 
             // new scope for every entry into a state, parameters filled in
             val stateEnv = Environment()

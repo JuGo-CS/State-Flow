@@ -135,9 +135,11 @@ open class Parser(private val tokens: List<Token>) {
         }
 
         // Native string functions: len, trim, toLower, toUpper, startsWith, contains
+        // Runtime introspection: trace
         if (match(
                 TokenType.LEN, TokenType.TRIM, TokenType.TO_LOWER, TokenType.TO_UPPER,
-                TokenType.STARTS_WITH, TokenType.CONTAINS
+                TokenType.STARTS_WITH, TokenType.CONTAINS,
+                TokenType.TRACE
             )
         ) {
             val keyword = previous()
