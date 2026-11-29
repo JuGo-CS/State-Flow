@@ -32,6 +32,7 @@ class Scanner(private val source: String) {
             "toLower" to TokenType.TO_LOWER,
             "toUpper" to TokenType.TO_UPPER,
             "startsWith" to TokenType.STARTS_WITH,
+            "toNumber" to TokenType.TO_NUMBER,
             "contains" to TokenType.CONTAINS,
             "replace" to TokenType.REPLACE,
             // Global transactions

@@ -145,7 +145,7 @@ open class Parser(private val tokens: List<Token>) {
                 TokenType.IDENTIFIER, TokenType.CONTAINS, TokenType.REPLACE,
                 TokenType.CHECKPOINT, TokenType.ROLLBACK, TokenType.COMMIT,
                 TokenType.LEN, TokenType.TRIM, TokenType.TO_LOWER, TokenType.TO_UPPER,
-                TokenType.STARTS_WITH, TokenType.TRACE,
+                TokenType.STARTS_WITH, TokenType.TO_NUMBER, TokenType.TRACE,
                 TokenType.SAVE_GLOBALS, TokenType.LOAD_GLOBALS
             )
         ) {

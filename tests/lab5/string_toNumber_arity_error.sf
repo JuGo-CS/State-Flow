@@ -1,0 +1,7 @@
+state START {
+    print(toNumber()); // expect runtime error: Function expects 1 argument(s) but got 0.
+    goto END;
+}
+
+state END {
+}

@@ -17,7 +17,7 @@ enum class TokenType {
     PRINT, RETURN, TRUE, VAR, WHILE,
     STATE, GOTO, REQUIRES, INPUT, GLOBAL,
     // Native string functions
-    LEN, TRIM, TO_LOWER, TO_UPPER, STARTS_WITH, CONTAINS,
+    LEN, TRIM, TO_LOWER, TO_UPPER, STARTS_WITH, TO_NUMBER, CONTAINS,
     REPLACE, CHECKPOINT, ROLLBACK, COMMIT,
     // Runtime introspection
     TRACE,

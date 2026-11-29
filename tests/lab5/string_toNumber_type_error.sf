@@ -1,0 +1,7 @@
+state START {
+    print(toNumber(42)); // expect runtime error: Function 'toNumber' expects a string as its only argument, got number.
+    goto END;
+}
+
+state END {
+}

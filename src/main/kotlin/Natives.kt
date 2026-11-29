@@ -40,12 +40,14 @@ internal class NativeRuntime(
 
     fun trace(): String = interpreter.stateTrace()
 
-        fun saveGlobals(at: Token, filename: String) = interpreter.saveGlobals(at, filename, this)
+    fun saveGlobals(at: Token, filename: String) = interpreter.saveGlobals(at, filename, this)
 
     fun loadGlobals(at: Token, filename: String): Boolean = interpreter.loadGlobals(at, filename, this)
 }
 
 internal object Natives {
+    private val decimalNumberPattern = Regex("[+-]?[0-9]+(?:\\.[0-9]+)?")
+
     val functions: Map<TokenType, NativeFunction> = mapOf(
         TokenType.CONTAINS to NativeFunction(2) { args, at, _ ->
             val text = checkString(at, args[0], "contains", "first")
@@ -91,6 +93,12 @@ internal object Natives {
             val text = checkString(at, args[0], "startsWith", "first")
             val prefix = checkString(at, args[1], "startsWith", "second")
             text.startsWith(prefix)
+        },
+        TokenType.TO_NUMBER to NativeFunction(1) { args, at, _ ->
+            val text = checkString(at, args[0], "toNumber").trim()
+            val number = if (decimalNumberPattern.matches(text)) text.toDoubleOrNull() else null
+            number?.takeIf { it.isFinite() }
+                ?: throw RuntimeError(at, "Function 'toNumber' cannot convert '$text' to a number.")
         },
         TokenType.TRACE to NativeFunction(0) { _, _, runtime ->
             runtime.trace()
