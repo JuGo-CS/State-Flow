@@ -28,6 +28,9 @@ class Scanner(private val source: String) {
             "global" to TokenType.GLOBAL,
             "contains" to TokenType.CONTAINS,
             "replace" to TokenType.REPLACE,
+            "checkpoint" to TokenType.CHECKPOINT,
+            "rollback" to TokenType.ROLLBACK,
+            "commit" to TokenType.COMMIT,
         )
     }
 

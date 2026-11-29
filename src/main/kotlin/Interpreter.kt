@@ -2,8 +2,9 @@ import kotlin.math.abs
 import kotlin.math.floor
 
 class Interpreter {
-    private val globals = HashMap<String, Any?>()
-    private val replEnvironment = Environment()
+    private val globalEnvironment = Environment()
+    private val nativeRuntime = NativeRuntime(globalEnvironment)
+    private val replEnvironment = Environment(globalEnvironment)
 
     // scope currently in use
     private var environment = replEnvironment
@@ -130,10 +131,9 @@ class Interpreter {
     // look up value of variable by the name
     private fun evalVariable(expr: Expr.Variable): Any? {
         if (environment.isDefinedInChain(expr.name.lexeme)) {
-            return environment.get(expr.name)
+            return environment.getLocal(expr.name)
         }
-        if (globals.containsKey(expr.name.lexeme)) return globals[expr.name.lexeme]
-        throw RuntimeError(expr.name, "Undefined variable '${expr.name.lexeme}'.")
+        return globalEnvironment.getGlobal(expr.name)
     }
 
 
@@ -142,11 +142,9 @@ class Interpreter {
         // compute right side and store
         val value = evaluate(expr.value)
         if (environment.isDefinedInChain(expr.name.lexeme)) {
-            environment.assign(expr.name, value)
-        } else if (globals.containsKey(expr.name.lexeme)) {
-            globals[expr.name.lexeme] = value
+            environment.assignLocal(expr.name, value)
         } else {
-            throw RuntimeError(expr.name, "Undefined variable '${expr.name.lexeme}'.")
+            globalEnvironment.assignGlobal(expr.name, value)
         }
 
         return value
@@ -177,7 +175,7 @@ class Interpreter {
         }
 
         // run it
-        return native.run(args, expr.paren)
+        return native.run(args, expr.paren, nativeRuntime)
     }
 
     private fun evalInput(expr: Expr.Input): Any? {
@@ -231,9 +229,9 @@ class Interpreter {
             currentState = state.name
 
             // new scope for every entry into a state, parameters filled in
-            val stateEnv = Environment()
+            val stateEnv = Environment(globalEnvironment)
             for ((i, param) in state.params.withIndex()) {
-                stateEnv.define(param.lexeme, args[i])
+                stateEnv.defineLocal(param.lexeme, args[i])
             }
 
             try {
@@ -273,11 +271,11 @@ class Interpreter {
 
     private fun defineGlobal(stmt: Statement.Global) {
         // same name twice in the global scope is an error
-        if (globals.containsKey(stmt.name.lexeme)) {
+        if (globalEnvironment.isGlobalDefined(stmt.name.lexeme)) {
             throw RuntimeError(stmt.name, "Variable '${stmt.name.lexeme}' is already declared in this scope.")
         }
         val value = if (stmt.initializer != null) evaluate(stmt.initializer) else null
-        globals[stmt.name.lexeme] = value
+        globalEnvironment.defineGlobal(stmt.name.lexeme, value)
     }
 
     // run statements in a new scope, then always go back to the old one
@@ -306,7 +304,7 @@ class Interpreter {
                     throw RuntimeError(stmt.name, "Variable '${stmt.name.lexeme}' is already declared in this scope.")
                 }
                 val value = if (stmt.initializer != null) evaluate(stmt.initializer) else null
-                environment.define(stmt.name.lexeme, value)
+                environment.defineLocal(stmt.name.lexeme, value)
             }
 
             // a block gets its own scope inside the current one

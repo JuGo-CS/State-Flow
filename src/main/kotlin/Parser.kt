@@ -141,7 +141,11 @@ open class Parser(private val tokens: List<Token>) {
             return Expr.Literal(previous().literal)
         }
 
-        if (match(TokenType.IDENTIFIER, TokenType.CONTAINS, TokenType.REPLACE)) {
+        if (match(
+                TokenType.IDENTIFIER, TokenType.CONTAINS, TokenType.REPLACE,
+                TokenType.CHECKPOINT, TokenType.ROLLBACK, TokenType.COMMIT
+            )
+        ) {
             return Expr.Variable(previous())
         }
 
