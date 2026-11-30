@@ -1,0 +1,8 @@
+state START {
+    // Arity errors for toLower - expect runtime error exit code 70
+    print(toLower()); // expect runtime error: Function expects 1 argument(s) but got 0.
+    goto END;
+}
+
+state END {
+}

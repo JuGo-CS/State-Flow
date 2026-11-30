@@ -1,0 +1,10 @@
+state START {
+    print(toNumber("42")); // expect: 42
+    print(toNumber("  -3.25  ")); // expect: -3.25
+    print(toNumber("0005.5")); // expect: 5.5
+    print(toNumber("+6")); // expect: 6
+    goto END;
+}
+
+state END {
+}

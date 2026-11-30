@@ -22,9 +22,9 @@ StateFlow is an imperative, dynamically typed language designed for programs tha
 | Command | What it does |
 |---|---|
 | `./run <file>` | Executes a state-flow program with statements and control flow. |
-| `./run --tokenize <file>` | Scans the source file and prints its token stream. Available from Lab 1. |
-| `./run --parse <file>` | Parses the file and prints one tree per `;`-terminated expression, in prefix parenthesized form. Available from Lab 2. |
-| `./run --eval <file>` | Parses the file, then evaluates each expression in order and prints its value, one per line. A lexical or syntax error rejects the whole file before anything runs (exit 65). A runtime error stops evaluation (exit 70). Available from Lab 3. |
+| `./run --tokenize <file>` | Scans the source file and prints its token stream. |
+| `./run --parse <file>` | Parses the file and prints one tree per `;`-terminated expression, in prefix parenthesized form. |
+| `./run --eval <file>` | Parses the file, then evaluates each expression in order and prints its value, one per line. A lexical or syntax error rejects the whole file before anything runs (exit 65). A runtime error stops evaluation (exit 70). |
 | `./run` | Starts the REPL: reads one line of input at a time, evaluates it and prints each expression's value (same output as `--eval`, applied per line). Each expression must end with `;`, e.g. `1 + 2;`. A syntax or runtime error prints its message and returns the prompt. Variables persist across lines. |
 
 Any other combination of arguments prints a usage line to stderr and exits with code 64.
@@ -34,7 +34,7 @@ Any other combination of arguments prints a usage line to stderr and exits with 
 - 64 - Incorrect command-line usage, such as an unknown flag or the wrong number of arguments.
 - 65 - The file was read successfully, but scanning, parsing, or static state-flow checking found an error. Rejected programs do not execute.
 - 66 - The program could not read the file, such as when the file does not exist or cannot be opened.
-- 70 - The file scanned and parsed successfully, but evaluation failed with a runtime error (for example, `-"hi"` or `1 / 0`). Used starting in Lab 3.
+- 70 - The file scanned and parsed successfully, but evaluation failed with a runtime error (for example, `-"hi"` or `1 / 0`).
 
 Runtime errors are reported after evaluation has started, in this format:
 
@@ -68,21 +68,31 @@ The following words are reserved and cannot be used as identifiers.
 | **requires** | Declares a condition that must hold when a state is entered; if it does not, the program stops with a runtime error. |
 | **var** | Declares a variable. |
 | **global** | Declares a variable as used in multiple states. |
-| **fun** | Reserved for function declarations; functions are outside the approved state-focused Lab 5 scope. |
 | **if** | Executes a statement when its condition is truthy. |
 | **else** | Selects the alternative branch of an `if`. |
 | **while** | Repeats a statement while its condition is truthy. |
 | **for** | Runs an initializer, condition, increment, and loop body. |
-| **return** | Reserved for function returns; function support is not implemented. |
 | **print** | Outputs a value. |
-| **input** | Reserved for a future input operation; not implemented. |
+| **input** | Reads a line of input, optionally displaying a prompt. |
 | **true** | Boolean literal representing true. |
 | **false** | Boolean literal representing false. |
 | **nil** | Represents the absence of a value. |
 | **and** | Short-circuit logical AND. |
 | **or** | Short-circuit logical OR. |
-
-> The scanner recognizes the full keyword set. The instructor-approved Lab 5 scope focuses on state-based control flow rather than user-defined functions: `fun`, `return`, and `input` remain reserved but are not implemented.
+| **contains** | Returns whether one string contains another; called as `contains(text, piece)`. |
+| **replace** | Replaces the first matching substring; called as `replace(text, from, to)`. |
+| **len** | Returns the length of a string; called as `len(text)`. |
+| **trim** | Returns the string with leading and trailing whitespace removed; `trim(text)`. |
+| **toLower** | Returns the string in lowercase; `toLower(text)`. |
+| **toUpper** | Returns the string in uppercase; `toUpper(text)`. |
+| **startsWith** | Returns whether a string begins with a prefix; `startsWith(text, prefix)`. |
+| **toNumber** | Converts a trimmed decimal number string to a number; `toNumber(text)`. |
+| **trace** | Returns the states visited so far, joined by `" -> "`; `trace()`. |
+| **saveGlobals** | Writes all globals to a file; `saveGlobals(filename)`. |
+| **loadGlobals** | Reads globals back from a file, returning whether it existed; `loadGlobals(filename)`. |
+| **checkpoint** | Saves the current global values for a transaction. |
+| **rollback** | Restores global values saved by `checkpoint()`. |
+| **commit** | Keeps global changes and clears the active checkpoint. |
 
 ### Operators
 
@@ -131,9 +141,9 @@ Precedence numbers follow the grammar below: level 0 (`assignment`) is the loose
 ### Comments
 
 - Line comments: `//`
-- Block comments: Not supported yet
+- Block comments: Not supported
 - Nesting: Not supported
-- [Harness note: comment_prefix in tests/lab*/manifest.json is set to the
+- [Harness note: comment_prefix in tests/*/manifest.json is set to the
   token above.]
 
 ## Whitespace and termination
@@ -283,6 +293,44 @@ is `false`.
 - **Assignment:** `a = b = 3;` assigns `3` to `b`, then to `a`, and produces
   `3`. The right side is evaluated before the assignment happens.
 
+### Built-in string calls
+
+`contains(text, piece)` requires two strings and returns `true` when `piece`
+occurs anywhere in `text`. The search piece cannot be empty.
+`replace(text, from, to)` requires three strings and returns a copy of `text`
+with only the first occurrence of `from` replaced by `to`. The search text
+cannot be empty.
+
+`len(text)` returns the string's length as a number. `trim(text)` removes
+leading and trailing whitespace. `toLower(text)` and `toUpper(text)` change
+case. `startsWith(text, prefix)` returns `true` when `text` begins with
+`prefix`. `toNumber(text)` trims whitespace and converts a signed decimal
+number string (for example, `"42"`, `"-3.25"`, or `" 5 "`). It accepts digits
+with an optional fractional part; exponent notation, malformed text, and
+values outside the finite number range are rejected with a runtime error.
+Every one of these requires string arguments; a non-string argument is a
+runtime error. Passing the wrong number of arguments is also a runtime error
+(exit 70), reported as `Function expects N argument(s) but got M.`
+
+### Runtime introspection and persistence
+
+`trace()` returns the state names entered so far in this run, joined by
+`" -> "`, e.g. `START -> MID -> END`. `saveGlobals(filename)` writes every
+global as `name|type|value` lines and returns `nil`; `loadGlobals(filename)`
+reads them back, updating only globals that are already declared and returning
+`true`, or `false` when the file does not exist.
+
+### Global transactions
+
+`checkpoint()` saves a copy of all global values. `rollback()` restores those
+values and clears the checkpoint, while `commit()` keeps the current values
+and clears it. A checkpoint remains active across state transitions, and only
+one checkpoint may be active at a time. Calling `rollback()` or `commit()`
+without one, or calling `checkpoint()` while one is already active, is a
+runtime error. These operations affect globals only; state-local variables
+and parameters are not restored. Runtime errors do not automatically roll
+back an active checkpoint.
+
 ### Scope and bindings
 
 StateFlow distinguishes between state-local variables, state parameters, and
@@ -371,10 +419,10 @@ reclaimed.
   its initializer once, then checks the condition before each iteration and
   evaluates the increment after the body. A `for` initializer is scoped to
   that loop.
-- **Lab 5 scope:** this implementation follows the instructor-approved
-  state-focused alternative. It adds conditional and loop control flow and
-  logical operators, but does not implement user-defined functions, returns,
-  or native functions.
+- **Implemented features:** conditional and loop control flow, logical
+  operators, and native built-ins for string operations, numeric conversion,
+  state tracing, global persistence, and transactions. User-defined functions
+  and `return` are not implemented.
 
 ## Errors and diagnostics
 
@@ -396,7 +444,7 @@ Message format:
 [line 1] Error at end: Expect ';' after expression.
 ```
 
-The first is a scanner (lexical) error. The second and third are parser (syntax) errors: `Error at '<lexeme>'` when a specific bad token was found, `Error at end` when the parser ran out of tokens before finding what it needed. The Lab 4 checker also reports state-flow errors, such as an undefined transition target or an invalid argument count. All three error classes reject a file before execution. After a syntax error the parser skips ahead to just past the next `;` and keeps parsing, so several syntax errors in one file are all reported in a single run.
+The first is a scanner (lexical) error. The second and third are parser (syntax) errors: `Error at '<lexeme>'` when a specific bad token was found, `Error at end` when the parser ran out of tokens before finding what it needed. The static checker also reports state-flow errors, such as an undefined transition target or an invalid argument count. All three error classes reject a file before execution. After a syntax error the parser skips ahead to just past the next `;` and keeps parsing, so several syntax errors in one file are all reported in a single run.
 
 | Failure | Exit code |
 |---|---|
@@ -408,17 +456,26 @@ The first is a scanner (lexical) error. The second and third are parser (syntax)
 
 ## Testing conventions
 
-| Folder | Activity | Mode | Flag |
+| Test folder | Coverage | Mode | Flag |
 |---|---|---|---|
-| tests/lab1 | Scanner | sidecar | `--tokenize` |
-| tests/lab2 | Parser | sidecar | `--parse` |
-| tests/lab3 | Evaluator | inline | `--eval` |
-| tests/lab4 | Context | inline | none |
-| tests/lab5 | State-based control flow and logical operators | inline | none |
+| tests/lab1 | Scanning | sidecar | `--tokenize` |
+| tests/lab2 | Parsing | sidecar | `--parse` |
+| tests/lab3 | Expression evaluation | inline | `--eval` |
+| tests/lab4 | State execution and scope | inline | none |
+| tests/lab5 | Control flow and logical operators | inline | none |
 
 `tests/lab2/` covers every literal kind, logical operators, the `term` level (including left-associativity, `1 - 2 - 3`), the `factor` level (including precedence over `term`, `2 + 3 * 4`), comparison, equality (including a comparison nested inside an equality), unary (including double negation, `!!true`), simple and nested grouping, one expression exercising the full precedence chain, and syntax-error cases (unclosed paren, dangling operator, missing `;`) asserting exit 65 with empty stdout. Every expression in every `tests/lab2/*.sf` file ends with `;`.
 
 `tests/lab3/` uses inline annotations: each expression ends with `;` followed by `// expect: <value>`, so the source and its expected output sit together. It covers literals, arithmetic and precedence, whole-number printing, string concatenation and coercion (including left-to-right `1 + 2 + "a"` versus `"a" + 1 + 2`), comparison, equality across types, truthiness through `!`, unary negation, output printed before a runtime error, one runtime-error case per message (exit 70), and a syntax error in a file that also holds a valid expression, to show that nothing runs (exit 65). Expected values were worked out by hand from the rules in Semantics, not copied from the interpreter's output.
+
+`tests/lab4/` checks file execution, declarations, nested lexical scopes and
+assignment, global and state-parameter flow, `requires`, state-transition
+validation, and static, syntax, and runtime errors. The REPL is line-oriented;
+top-level `var` bindings persist across input lines, while file-level
+`global` and `state` declarations are not accepted there.
+
+`tests/lab5/` checks conditional branches, `while` and `for` execution and
+scope, logical precedence, operand-return behavior, and short-circuiting.
 
 Run locally with:
 
@@ -432,17 +489,6 @@ python3 run_tests.py tests/lab3
 python3 run_tests.py tests/lab4
 python3 run_tests.py tests/lab5
 ```
-
-`tests/lab4/` checks file execution, declarations, nested lexical scopes and
-assignment, global and state-parameter flow, `requires`, state-transition
-validation, and static, syntax, and runtime errors. The REPL is line-oriented;
-top-level `var` bindings persist across input lines, while file-level
-`global` and `state` declarations are not accepted there.
-
-`tests/lab5/` checks conditional branches, `while` and `for` execution and
-scope, logical precedence, operand-return behavior, and short-circuiting.
-Function-related handout requirements are omitted under the instructor-
-approved state-focused alternative.
 
 ## Example program
 
@@ -471,6 +517,45 @@ Workflow countdown
 2
 1
 Complete
+```
+
+### Full sample: inventory checkout
+
+[examples/inventory_checkout.sf](examples/inventory_checkout.sf) is a complete
+interactive inventory system. It demonstrates globals, state parameters,
+state-local variables, `requires`, `if`/`else`, short-circuit `and`/`or`,
+`input`, and the native string, persistence, tracing, and transaction
+operations. It reads commands from stdin one per line and ends at EOF:
+
+```
+printf 'add widget 7\nadd gadget 2\nsell widget 2\nsell gadget 1\nreport\nsave\nquit\n' \
+  | ./run examples/inventory_checkout.sf
+```
+
+A sale runs inside a global transaction: `checkpoint()` snapshots the
+inventory, and the sale is kept with `commit()` or undone with `rollback()`
+when it would push revenue past a cap. The quantity is converted from input
+with `toNumber`, which accepts any finite signed decimal value in the supported
+format.
+`save`/`load` persist the globals to `build/inventory.dat`, and `report` prints
+`trace()` of the states visited.
+
+```
+== StateFlow inventory checkout ==
+Commands: add <widget|gadget> <qty> | sell <widget|gadget> <qty> | report | save | load | quit
+> Added 7 widget(s). Widgets now: 7
+> Added 2 gadget(s). Gadgets now: 2
+> Sold 2 widget(s) for 20. Revenue: 20
+> Sold 1 gadget(s) for 25. Revenue: 45
+> -- report --
+widgets: 5
+gadgets: 1
+revenue: 45
+visited: START -> PROMPT -> HANDLE -> ADD -> PROMPT -> HANDLE -> ADD -> PROMPT -> HANDLE -> SELL -> PROMPT -> HANDLE -> SELL -> PROMPT -> REPORT
+------------
+> Saved inventory to build/inventory.dat
+> Final: widgets=5, gadgets=1, revenue=45
+Path: START -> PROMPT -> HANDLE -> ADD -> PROMPT -> HANDLE -> ADD -> PROMPT -> HANDLE -> SELL -> PROMPT -> HANDLE -> SELL -> PROMPT -> REPORT -> PROMPT -> SAVE -> PROMPT -> FINISH
 ```
 
 ## Design rationale
@@ -504,8 +589,8 @@ Assignment is represented as its own expression form in the AST (`Expr.Assign`),
 The parser supports `var`, `print`, blocks, expressions, `goto`, `requires`,
 conditionals, loops, and logical operators so state bodies can perform
 ordinary computation while keeping state transitions explicit. User-defined
-functions, `return`, and `input` remain outside the approved state-focused
-Lab 5 scope.
+functions and `return` are not implemented. The `input` expression reads a
+line of input, optionally displaying a prompt.
 
 The language is implemented incrementally. The normal runner parses and
 executes the state and control-flow grammar. The `--parse` and `--eval` flags
@@ -519,14 +604,12 @@ The language currently uses `//` for line comments and does not support block co
 
 The implementation is written in Kotlin, while StateFlow itself remains independent of the implementation language. Kotlin was chosen as the host language for the compiler/interpreter implementation, while the language design focuses on the syntax and semantics experienced by StateFlow programmers.
 
-Finally, the language has evolved incrementally alongside the laboratory activities. Lab 1 established the scanner and lexical structure, Lab 2 introduced the recursive-descent expression parser and AST, Lab 3 added expression evaluation, Lab 4 added statements, scoped variables, and state execution, and Lab 5 added conditionals, loops, and short-circuit logical operators under the instructor-approved state-focused scope.
-
-
 ## Known limitations
 
-- User-defined functions, function calls, returns, and native functions are
-  not implemented under the approved state-focused Lab 5 scope. `fun`,
-  `return`, and `input` remain reserved keywords.
+- StateFlow intentionally omits user-defined functions and `return`. States
+  and `goto` provide control flow, and `goto` arguments pass values to state
+  parameters. Native calls provide string operations, numeric conversion,
+  state tracing, global persistence, and global transactions.
 - The REPL is line-oriented and does not accept file-level `global` or `state` declarations.
 - Whole numbers of magnitude 10^15 or more, and very small fractions, print in Kotlin's scientific notation (`1.0E15`) instead of plain digits.
 - Leading-dot decimal literals (`.42`) are not recognized as one token.
@@ -540,8 +623,8 @@ Finally, the language has evolved incrementally alongside the laboratory activit
 
 | Activity | What changed in the language |
 |---|---|
-| Lab 1 | Added the scanner and defined the lexical structure of StateFlow, including keywords, identifiers, literals, operators, punctuation, whitespace, comments, and lexical error handling. Established `START` as the required entry state and `END` as the required termination state. |
-| Lab 2 | Added the parser: a recursive-descent expression grammar (`assignment` -> `equality` -> `comparison` -> `term` -> `factor` -> `unary` -> `primary`) producing an `Expr` AST, plus `AstPrinter` for `--parse`'s prefix-parenthesized output. Every expression must be terminated by `;`. The REPL now prints parses instead of tokens. |
-| Lab 3 | Added the evaluator: `Interpreter` walks the `Expr` tree and computes values (numbers, strings, booleans, nil), `RuntimeError` reports failures with a line number (exit 70), and `Environment` holds variables. Added `--eval`, and the REPL now prints values. `+` concatenates when either side is a string. Truthiness, value printing, operator typing and division by zero are specified in Semantics. |
-| Lab 4 | Added statement parsing and execution, lexical block scopes, local and global variables, state parameters and transitions, `requires`, and static state-flow checks. Added annotated tests for scope, state flow, and errors. |
-| Lab 5 (state-focused scope) | Added `if`/`else`, `while`, `for` (desugared to a scoped `while`), and short-circuit `and`/`or` with operand-return semantics. Removed unfinished function and return scaffolding; function-related handout requirements are omitted under the instructor-approved state-focused alternative. Added Lab 5 tests and a control-flow example. |
+| Lab 1 | Added the scanner and defined the lexical structure of StateFlow, including keywords, identifiers, literals, operators, punctuation, whitespace, and line comments. Established `START` as the required entry state and `END` as the required termination state. |
+| Lab 2 | Added the recursive-descent expression parser and AST, plus `AstPrinter` for `--parse` output. Expressions must end with `;`. |
+| Lab 3 | Added expression evaluation, runtime errors with line numbers, `--eval`, and REPL value printing. `+` concatenates when either operand is a string; truthiness, value printing, operator typing, and division by zero are specified in Semantics. |
+| Lab 4 | Added statement parsing and execution, lexical block scopes, local and global variables, state parameters and transitions, `requires`, and static state-flow checks. Global values are stored separately from local bindings and support save/load operations. |
+| Lab 5 | Added conditionals, loops, and short-circuit logical operators. Added native string, numeric-conversion, tracing, persistence, and transaction built-ins; user-defined functions and `return` are not implemented. |

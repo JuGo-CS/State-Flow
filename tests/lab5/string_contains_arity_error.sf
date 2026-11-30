@@ -1,0 +1,8 @@
+state START {
+    // Arity errors for contains - expect runtime error exit code 70
+    print(contains()); // expect runtime error: Function expects 2 argument(s) but got 0.
+    goto END;
+}
+
+state END {
+}

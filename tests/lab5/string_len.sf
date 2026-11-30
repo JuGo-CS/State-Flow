@@ -1,0 +1,13 @@
+state START {
+    // Normal cases
+    print(len("hello")); // expect: 5
+    print(len("")); // expect: 0
+    print(len("a")); // expect: 1
+    print(len("hello world")); // expect: 11
+    print(len("  spaces  ")); // expect: 10
+    print(len("unicode: café")); // expect: 13
+    goto END;
+}
+
+state END {
+}

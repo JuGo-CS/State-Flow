@@ -5,6 +5,8 @@ fun main(args: Array<String>) {
         args.size == 2 && args[0] == "--tokenize" -> runTokenFile(args[1])
         args.size == 2 && args[0] == "--eval" -> runEvalFile(args[1])
         args.size == 2 && args[0] == "--parse" -> runParseFile(args[1])
+        args.size == 2 && args[0] == "--flow" -> runFlowFile(args[1])
+        args.size == 2 && args[0] == "--mermaid" -> runMermaidFile(args[1])
         args.size == 1 && args[0].startsWith("--") -> usageError()
         args.size == 1 -> runFile(args[0])
         args.isEmpty() -> runPrompt()
@@ -14,7 +16,7 @@ fun main(args: Array<String>) {
 
 
 private fun usageError(): Nothing {
-    System.err.println("Usage: ./run [--tokenize | --parse | --eval] <file>  |  ./run <file>  |  ./run")
+    System.err.println("Usage: ./run [--tokenize | --parse | --eval | --flow | --mermaid] <file>  |  ./run <file>  |  ./run")
     exitProcess(64)
 }
 
@@ -67,6 +69,50 @@ fun runParseFile(path: String) {
     if (program.expressions.isNotEmpty()) {
         println(AstPrinter().print(program))
     }
+    exitProcess(0)
+}
+
+// static flow analysis (--flow flag)
+fun runFlowFile(path: String) {
+    val source = readSourceFile(path)
+    val tokens = scan(source) ?: exitProcess(65)
+
+    val parser = StatementParser(tokens)
+    val statements = parser.parseStatements()
+    if (parser.hadError) {
+        exitProcess(65)   // syntax error
+    }
+
+    val checker = Checker(statements)
+    checker.check()
+    if (checker.hadError) {
+        exitProcess(65)   // static error: START/END, goto targets
+    }
+
+    val stateGraph = StateGraph(statements)
+    println(stateGraph.buildFlowGraph())
+    exitProcess(0)
+}
+
+// mermaid diagram (--mermaid flag)
+fun runMermaidFile(path: String) {
+    val source = readSourceFile(path)
+    val tokens = scan(source) ?: exitProcess(65)
+
+    val parser = StatementParser(tokens)
+    val statements = parser.parseStatements()
+    if (parser.hadError) {
+        exitProcess(65)   // syntax error
+    }
+
+    val checker = Checker(statements)
+    checker.check()
+    if (checker.hadError) {
+        exitProcess(65)   // static error: START/END, goto targets
+    }
+
+    val stateGraph = StateGraph(statements)
+    println(stateGraph.buildMermaidDiagram())
     exitProcess(0)
 }
 

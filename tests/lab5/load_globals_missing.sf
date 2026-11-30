@@ -1,0 +1,10 @@
+global x = 1;
+
+state START {
+    var result = loadGlobals("build/nonexistent.dat");
+    print(result); // expect: false
+    goto END;
+}
+
+state END {
+}

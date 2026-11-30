@@ -1,0 +1,6 @@
+state START {
+    rollback(); // expect runtime error: Cannot rollback without an active checkpoint.
+    goto END;
+}
+
+state END {}
