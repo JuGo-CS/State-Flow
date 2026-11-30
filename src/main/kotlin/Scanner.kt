@@ -26,6 +26,24 @@ class Scanner(private val source: String) {
             "requires" to TokenType.REQUIRES,
             "input" to TokenType.INPUT,
             "global" to TokenType.GLOBAL,
+            // Native string functions
+            "len" to TokenType.LEN,
+            "trim" to TokenType.TRIM,
+            "toLower" to TokenType.TO_LOWER,
+            "toUpper" to TokenType.TO_UPPER,
+            "startsWith" to TokenType.STARTS_WITH,
+            "toNumber" to TokenType.TO_NUMBER,
+            "contains" to TokenType.CONTAINS,
+            "replace" to TokenType.REPLACE,
+            // Global transactions
+            "checkpoint" to TokenType.CHECKPOINT,
+            "rollback" to TokenType.ROLLBACK,
+            "commit" to TokenType.COMMIT,
+            // Runtime introspection
+            "trace" to TokenType.TRACE,
+            // Global persistence
+            "saveGlobals" to TokenType.SAVE_GLOBALS,
+            "loadGlobals" to TokenType.LOAD_GLOBALS,
         )
     }
 

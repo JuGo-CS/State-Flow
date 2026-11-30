@@ -1,0 +1,13 @@
+state START {
+    print(trace()); // expect: START
+    goto MID;
+}
+
+state MID {
+    print(trace()); // expect: START -> MID
+    goto END;
+}
+
+state END {
+    print(trace()); // expect: START -> MID -> END
+}

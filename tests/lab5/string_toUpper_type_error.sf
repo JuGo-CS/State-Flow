@@ -1,0 +1,8 @@
+state START {
+    // Type errors for toUpper - expect runtime error exit code 70
+    print(toUpper(123)); // expect runtime error: Function 'toUpper' expects a string as its only argument, got number.
+    goto END;
+}
+
+state END {
+}

@@ -23,7 +23,7 @@ open class Parser(private val tokens: List<Token>) {
     protected fun expression(): Expr = assignment()
 
     private fun assignment(): Expr {
-        val expr = equality()
+        val expr = logicalOr()
 
         if (match(TokenType.EQUAL)) {
             val equals = previous()
@@ -34,6 +34,26 @@ open class Parser(private val tokens: List<Token>) {
             error(equals, "Invalid assignment target.")   // reported, not thrown
         }
 
+        return expr
+    }
+
+    private fun logicalOr(): Expr {
+        var expr = logicalAnd()
+        while (match(TokenType.OR)) {
+            val operator = previous()
+            val right = logicalAnd()
+            expr = Expr.Logical(expr, operator, right)
+        }
+        return expr
+    }
+
+    private fun logicalAnd(): Expr {
+        var expr = equality()
+        while (match(TokenType.AND)) {
+            val operator = previous()
+            val right = equality()
+            expr = Expr.Logical(expr, operator, right)
+        }
         return expr
     }
 
@@ -87,7 +107,29 @@ open class Parser(private val tokens: List<Token>) {
             val right = unary()
             return Expr.Unary(operator, right)
         }
-        return primary()
+        return call()
+    }
+
+    private fun call(): Expr {
+        var expr = primary()
+
+        // keep reading (args) after the name, so f(1)(2) also works
+        while (match(TokenType.LEFT_PAREN)) {
+            val paren = previous()
+
+            // read the arguments up to the closing )
+            val arguments = mutableListOf<Expr>()
+            if (!check(TokenType.RIGHT_PAREN)) {
+                do {
+                    arguments.add(expression())
+                } while (match(TokenType.COMMA))
+            }
+            consume(TokenType.RIGHT_PAREN, "Expect ')' after arguments.")
+
+            expr = Expr.Call(expr, paren, arguments)
+        }
+
+        return expr
     }
 
     private fun primary(): Expr {
@@ -99,8 +141,26 @@ open class Parser(private val tokens: List<Token>) {
             return Expr.Literal(previous().literal)
         }
 
-        if (match(TokenType.IDENTIFIER)) {
+        if (match(
+                TokenType.IDENTIFIER, TokenType.CONTAINS, TokenType.REPLACE,
+                TokenType.CHECKPOINT, TokenType.ROLLBACK, TokenType.COMMIT,
+                TokenType.LEN, TokenType.TRIM, TokenType.TO_LOWER, TokenType.TO_UPPER,
+                TokenType.STARTS_WITH, TokenType.TO_NUMBER, TokenType.TRACE,
+                TokenType.SAVE_GLOBALS, TokenType.LOAD_GLOBALS
+            )
+        ) {
             return Expr.Variable(previous())
+        }
+
+        if (match(TokenType.INPUT)) {
+            val keyword = previous()
+            consume(TokenType.LEFT_PAREN, "Expect '(' after 'input'.")
+            var prompt: Expr? = null
+            if (!check(TokenType.RIGHT_PAREN)) {
+                prompt = expression()
+            }
+            consume(TokenType.RIGHT_PAREN, "Expect ')' after input prompt.")
+            return Expr.Input(keyword, prompt)
         }
 
         if (match(TokenType.LEFT_PAREN)) {
@@ -163,6 +223,7 @@ open class Parser(private val tokens: List<Token>) {
                 TokenType.STATE, TokenType.GLOBAL, TokenType.FUN, TokenType.VAR,
                 TokenType.FOR, TokenType.IF, TokenType.WHILE, TokenType.PRINT,
                 TokenType.RETURN, TokenType.GOTO, TokenType.REQUIRES -> return
+
                 else -> {}
             }
             advance()

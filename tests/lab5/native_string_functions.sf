@@ -1,0 +1,7 @@
+state START {
+    print(contains("stateflow", "flow")); // expect: true
+    print(replace("one one", "one", "two")); // expect: two one
+    goto END;
+}
+
+state END {}

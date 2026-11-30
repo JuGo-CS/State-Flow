@@ -1,0 +1,7 @@
+state START {
+    print(trace("extra")); // expect runtime error: Function expects 0 argument(s) but got 1.
+    goto END;
+}
+
+state END {
+}

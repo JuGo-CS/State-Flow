@@ -1,0 +1,194 @@
+global widgets = 0;
+global gadgets = 0;
+global revenue = 0;
+global saveFile = "build/inventory.dat";
+
+global lastCommand = "";
+
+state START {
+    print("== StateFlow inventory checkout ==");
+    print("Commands: add <widget|gadget> <qty> | sell <widget|gadget> <qty> | report | save | load | quit");
+    goto PROMPT;
+}
+
+state PROMPT {
+    var raw = input("> ");
+
+    // EOF (nil) ends the session cleanly.
+    if (raw == nil) {
+        print("Input closed.");
+        goto FINISH;
+    }
+
+    var line = trim(raw);
+    var lower = toLower(line);
+    lastCommand = line;
+
+    // Empty line: ask again.
+    if (len(line) == 0) {
+        print("(empty command)");
+        goto PROMPT;
+    }
+
+    if (lower == "quit") {
+        goto FINISH;
+    }
+    if (lower == "report") {
+        goto REPORT;
+    }
+    if (lower == "save") {
+        goto SAVE;
+    }
+    if (lower == "load") {
+        goto LOAD;
+    }
+
+    // "add ..." and "sell ..." share the same <item> <qty> tail.
+    if (startsWith(lower, "add ") or startsWith(lower, "sell ")) {
+        goto HANDLE(line, lower);
+    }
+
+    print("Unknown command: " + line);
+    print("Try: add <widget|gadget> <qty>, sell <widget|gadget> <qty>, report, save, load, quit.");
+    goto PROMPT;
+}
+
+// Parse "<verb> <item> <qty>" and dispatch to ADD or SELL.
+state HANDLE(line, lower) {
+    var rest = line;
+    if (startsWith(lower, "add ")) {
+        rest = replace(rest, "add ", "");
+    } else {
+        rest = replace(rest, "sell ", "");
+    }
+    rest = toLower(rest);
+
+    // The quantity is whatever follows the item word. Because the item is
+    // known to be "widget" or "gadget", the remainder can be isolated with
+    // replace(): deleting "<item> " leaves just the quantity text.
+    var item = "";
+    var qtyText = "";
+    if (startsWith(rest, "widget ")) {
+        item = "widget";
+        qtyText = replace(rest, "widget ", "");
+    } else if (startsWith(rest, "gadget ")) {
+        item = "gadget";
+        qtyText = replace(rest, "gadget ", "");
+    } else {
+        print("Unknown item in '" + line + "'. Use widget or gadget.");
+        goto PROMPT;
+    }
+
+    // toNumber accepts signed whole or decimal numbers and rejects malformed
+    // input with a runtime error.
+    var qty = toNumber(trim(qtyText));
+
+    if (qty <= 0) {
+        print("Quantity must be positive, got '" + trim(qtyText) + "'.");
+        goto PROMPT;
+    }
+
+    if (startsWith(lower, "add ")) {
+        goto ADD(item, qty);
+    }
+    goto SELL(item, qty);
+}
+
+// Stock an item.
+state ADD(item, qty) {
+    requires qty > 0;
+
+    if (item == "widget") {
+        widgets = widgets + qty;
+        print("Added " + qty + " widget(s). Widgets now: " + widgets);
+    } else if (item == "gadget") {
+        gadgets = gadgets + qty;
+        print("Added " + qty + " gadget(s). Gadgets now: " + gadgets);
+    } else {
+        print("Unknown item '" + item + "'. Use widget or gadget.");
+    }
+    goto PROMPT;
+}
+
+// Sell an item inside a transaction: checkpoint -> mutate -> commit/rollback.
+state SELL(item, qty) {
+    requires qty > 0;
+
+    if (item != "widget" and item != "gadget") {
+        print("Unknown item '" + item + "'. Use widget or gadget.");
+        goto PROMPT;
+    }
+
+    var available = 0;
+    if (item == "widget") {
+        available = widgets;
+    } else {
+        available = gadgets;
+    }
+
+    if (qty > available) {
+        print("Cannot sell " + qty + " " + item + "(s): only " + available + " in stock.");
+        goto PROMPT;
+    }
+
+    // Snapshot the globals so a rejected sale can be undone.
+    checkpoint();
+
+    var price = 0;
+    if (item == "widget") {
+        price = 10;
+        widgets = widgets - qty;
+    } else {
+        price = 25;
+        gadgets = gadgets - qty;
+    }
+    revenue = revenue + price * qty;
+
+    // A sale only sticks while revenue stays within the cap.
+    if (revenue > 100) {
+        print("Sale rejected: revenue cap of 100 would be exceeded.");
+        rollback();
+    } else {
+        commit();
+        print("Sold " + qty + " " + item + "(s) for " + (price * qty) + ". Revenue: " + revenue);
+    }
+    goto PROMPT;
+}
+
+state REPORT {
+    print("-- report --");
+    print("widgets: " + widgets);
+    print("gadgets: " + gadgets);
+    print("revenue: " + revenue);
+    print("visited: " + trace());
+    print("------------");
+    goto PROMPT;
+}
+
+state SAVE {
+    saveGlobals(saveFile);
+    print("Saved inventory to " + saveFile);
+    goto PROMPT;
+}
+
+state LOAD {
+    if (loadGlobals(saveFile)) {
+        print("Loaded inventory from " + saveFile);
+    } else {
+        print("No saved inventory at " + saveFile);
+    }
+    goto PROMPT;
+}
+
+state FINISH {
+    var summary = "widgets=" + widgets + ", gadgets=" + gadgets + ", revenue=" + revenue;
+    if (contains(summary, "revenue=0")) {
+        print("No sales were made.");
+    }
+    print("Final: " + summary);
+    print("Path: " + trace());
+    goto END;
+}
+
+state END {
+}

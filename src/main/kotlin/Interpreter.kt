@@ -1,12 +1,15 @@
 import kotlin.math.abs
 import kotlin.math.floor
+import java.io.File
+import java.io.IOException
 
 class Interpreter {
-    // outermost scope, global variables live here
-    private val globals = Environment()
+    private var globalEnvironment = Environment()
+    private var nativeRuntime = NativeRuntime(globalEnvironment, this)
+    private var replEnvironment = Environment(globalEnvironment)
 
     // scope currently in use
-    private var environment = globals
+    private var environment = replEnvironment
 
     // all states by name, so goto can find its target
     private val states = HashMap<String, Statement.State>()
@@ -14,9 +17,12 @@ class Interpreter {
     // state running now, null in the REPL
     private var currentState: Token? = null
 
+    // chronological history of state names entered (for trace())
+    private val stateHistory = mutableListOf<String>()
+
     // thrown by goto to leave the current state and enter another
     private class GotoSignal(val target: Statement.State, val arguments: List<Any?>) : RuntimeException()
-    
+
     // entry point
     fun interpret(expr: Expr): Boolean {
         return try {
@@ -39,6 +45,9 @@ class Interpreter {
         is Expr.Binary -> evalBinary(expr)
         is Expr.Variable -> evalVariable(expr)
         is Expr.Assign -> evalAssign(expr)
+        is Expr.Logical -> evalLogical(expr)
+        is Expr.Call -> evalCall(expr)
+        is Expr.Input -> evalInput(expr)
     }
 
     // return immediately if literal
@@ -53,11 +62,12 @@ class Interpreter {
         val operand = evaluate(expr.right)
 
         return when (expr.operator.type) {
-    
+
             TokenType.MINUS -> {
                 checkNumberOperand(expr.operator, operand)
                 -(operand as Double)
             }
+
             TokenType.BANG -> !isTruthy(operand)
 
             // safety throw
@@ -83,10 +93,12 @@ class Interpreter {
                 checkNumberOperands(op, left, right)
                 (left as Double) - (right as Double)
             }
+
             TokenType.STAR -> {
                 checkNumberOperands(op, left, right)
                 (left as Double) * (right as Double)
             }
+
             TokenType.SLASH -> {
                 checkNumberOperands(op, left, right)
                 if ((right as Double) == 0.0) throw RuntimeError(op, "Division by zero.")
@@ -98,14 +110,17 @@ class Interpreter {
                 checkNumberOperands(op, left, right)
                 (left as Double) > (right as Double)
             }
+
             TokenType.GREATER_EQUAL -> {
                 checkNumberOperands(op, left, right)
                 (left as Double) >= (right as Double)
             }
+
             TokenType.LESS -> {
                 checkNumberOperands(op, left, right)
                 (left as Double) < (right as Double)
             }
+
             TokenType.LESS_EQUAL -> {
                 checkNumberOperands(op, left, right)
                 (left as Double) <= (right as Double)
@@ -119,12 +134,12 @@ class Interpreter {
     }
 
     // look up value of variable by the name
-    private fun evalVariable(expr: Expr.Variable): Any? =
+    private fun evalVariable(expr: Expr.Variable): Any? {
         if (environment.isDefinedInChain(expr.name.lexeme)) {
-            environment.get(expr.name)
-        } else {
-            globals.get(expr.name)
+            return environment.getLocal(expr.name)
         }
+        return globalEnvironment.getGlobal(expr.name)
+    }
 
 
     private fun evalAssign(expr: Expr.Assign): Any? {
@@ -132,26 +147,180 @@ class Interpreter {
         // compute right side and store
         val value = evaluate(expr.value)
         if (environment.isDefinedInChain(expr.name.lexeme)) {
-            environment.assign(expr.name, value)
+            environment.assignLocal(expr.name, value)
         } else {
-            globals.assign(expr.name, value)
+            globalEnvironment.assignGlobal(expr.name, value)
         }
 
         return value
     }
 
+    private fun evalLogical(expr: Expr.Logical): Any? {
+        val left = evaluate(expr.left)
+
+        return when (expr.operator.type) {
+            TokenType.AND -> if (isTruthy(left)) evaluate(expr.right) else left
+            TokenType.OR -> if (isTruthy(left)) left else evaluate(expr.right)
+            else -> throw RuntimeError(expr.operator, "Unknown logical operator.")
+        }
+    }
+
+    private fun evalCall(expr: Expr.Call): Any? {
+        // only a built-in name can be called
+        val callee = expr.callee
+        val name = (callee as? Expr.Variable)?.name
+            ?: throw RuntimeError(expr.paren, "Can only call functions.")
+        val native = Natives.functions[name.type]
+            ?: throw RuntimeError(expr.paren, "Can only call functions.")
+
+        // evaluate the arguments left to right, then check how many there are
+        val args = expr.arguments.map { evaluate(it) }
+        if (args.size != native.arity) {
+            throw RuntimeError(expr.paren, "Function expects ${native.arity} argument(s) but got ${args.size}.")
+        }
+
+        // run it
+        return native.run(args, expr.paren, nativeRuntime)
+    }
+
+    private fun evalInput(expr: Expr.Input): Any? {
+        // show the prompt first, if there is one
+        if (expr.prompt != null) {
+            print(stringify(evaluate(expr.prompt)))
+            System.out.flush()
+        }
+
+        // one line of text, or nil when there is no more input
+        return readlnOrNull()
+    }
+
+    // trace() -> string (state history joined by " -> ")
+    fun stateTrace(): String = stateHistory.joinToString(" -> ")
+
+    // saveGlobals(filename) -> nil
+    internal fun saveGlobals(token: Token, filename: String, runtime: NativeRuntime) {
+        val lines = mutableListOf<String>()
+
+        for ((name, value) in runtime.getDefinedGlobals()) {
+            val type = when (value) {
+                null -> "NIL"
+                is Boolean -> "BOOL"
+                is Double -> "NUM"
+                is String -> "STR"
+                else -> "UNKNOWN"
+            }
+
+            val escapedValue = when (value) {
+                null -> ""
+                is String -> value
+                    .replace("\\", "\\\\")
+                    .replace("\n", "\\n")
+                    .replace("\r", "\\r")
+                else -> stringify(value)
+            }
+
+            lines.add("$name|$type|$escapedValue")
+        }
+
+        try {
+            File(filename).writeText(lines.joinToString("\n"))
+        } catch (e: IOException) {
+            throw RuntimeError(token, "Failed to write globals file: ${e.message}")
+        }
+    }
+
+    // Single-pass string unescape for the globals file format.
+    // Handles \n -> newline, \r -> carriage return, \\ -> backslash
+    // without corrupting literal \n or \r sequences like in "C:\new".
+    private fun unescapeString(s: String): String {
+        val result = StringBuilder()
+        var i = 0
+        while (i < s.length) {
+            val ch = s[i]
+            if (ch == '\\' && i + 1 < s.length) {
+                val next = s[i + 1]
+                when (next) {
+                    'n' -> { result.append('\n'); i += 2 }
+                    'r' -> { result.append('\r'); i += 2 }
+                    '\\' -> { result.append('\\'); i += 2 }
+                    else -> { result.append(ch); i++ }
+                }
+            } else {
+                result.append(ch)
+                i++
+            }
+        }
+        return result.toString()
+    }
+
+    // loadGlobals(filename) -> boolean
+    internal fun loadGlobals(token: Token, filename: String, runtime: NativeRuntime): Boolean {
+        val file = File(filename)
+
+        if (!file.exists()) {
+            return false
+        }
+
+        val content: String
+        try {
+            content = file.readText()
+        } catch (e: IOException) {
+            throw RuntimeError(token, "Failed to read globals file: ${e.message}")
+        }
+
+        for (line in content.lines()) {
+            if (line.isBlank()) continue
+
+            val parts = line.split("|", limit = 3)
+            if (parts.size != 3) {
+                throw RuntimeError(token, "Corrupted globals file: invalid line format")
+            }
+
+            val name = parts[0]
+            val type = parts[1]
+            val valueStr = parts[2]
+
+            // Only update if the global is already declared
+            if (runtime.isGlobalDefined(name)) {
+                val value = when (type) {
+                    "NIL" -> null
+                    "BOOL" -> valueStr.toBooleanStrictOrNull()
+                        ?: throw RuntimeError(token, "Corrupted globals file: invalid boolean '$valueStr'")
+                    "NUM" -> valueStr.toDoubleOrNull()
+                        ?: throw RuntimeError(token, "Corrupted globals file: invalid number '$valueStr'")
+                    "STR" -> unescapeString(valueStr)
+                    else -> throw RuntimeError(token, "Corrupted globals file: unknown type '$type'")
+                }
+                runtime.assignGlobal(name, value)
+            }
+        }
+
+        return true
+    }
+
     // run a whole program, false means a runtime error
     fun runProgram(statements: List<Statement>): Boolean {
+        // a fresh globals store per run, so a previous run's values never leak in
+        globalEnvironment = Environment()
+        nativeRuntime = NativeRuntime(globalEnvironment, this)
+        replEnvironment = Environment(globalEnvironment)
+        environment = replEnvironment
+
         try {
             // remember every state by name
             for (s in statements) {
-                if (s is Statement.State) states[s.name.lexeme] = s
+                if (s is Statement.State) {
+                    states[s.name.lexeme] = s
+                }
             }
 
             // define globals first, in file order
             for (s in statements) {
                 if (s is Statement.Global) defineGlobal(s)
             }
+
+            // clear state history for this run
+            stateHistory.clear()
 
             // enter START
             val start = states[ReservedState.START.name]
@@ -166,7 +335,7 @@ class Interpreter {
             return false
         } finally {
             // reset even after an error
-            environment = globals
+            environment = replEnvironment
             currentState = null
         }
     }
@@ -179,10 +348,13 @@ class Interpreter {
         while (true) {
             currentState = state.name
 
+            // record state entry in history (for trace())
+            stateHistory.add(state.name.lexeme)
+
             // new scope for every entry into a state, parameters filled in
-            val stateEnv = Environment()
+            val stateEnv = Environment(globalEnvironment)
             for ((i, param) in state.params.withIndex()) {
-                stateEnv.define(param.lexeme, args[i])
+                stateEnv.defineLocal(param.lexeme, args[i])
             }
 
             try {
@@ -216,17 +388,17 @@ class Interpreter {
             return false
         } finally {
             // never stay inside a block after an error
-            environment = globals
+            environment = replEnvironment
         }
     }
 
     private fun defineGlobal(stmt: Statement.Global) {
         // same name twice in the global scope is an error
-        if (globals.isDefinedHere(stmt.name.lexeme)) {
+        if (globalEnvironment.isGlobalDefined(stmt.name.lexeme)) {
             throw RuntimeError(stmt.name, "Variable '${stmt.name.lexeme}' is already declared in this scope.")
         }
         val value = if (stmt.initializer != null) evaluate(stmt.initializer) else null
-        globals.define(stmt.name.lexeme, value)
+        globalEnvironment.defineGlobal(stmt.name.lexeme, value)
     }
 
     // run statements in a new scope, then always go back to the old one
@@ -255,7 +427,7 @@ class Interpreter {
                     throw RuntimeError(stmt.name, "Variable '${stmt.name.lexeme}' is already declared in this scope.")
                 }
                 val value = if (stmt.initializer != null) evaluate(stmt.initializer) else null
-                environment.define(stmt.name.lexeme, value)
+                environment.defineLocal(stmt.name.lexeme, value)
             }
 
             // a block gets its own scope inside the current one
@@ -322,7 +494,7 @@ class Interpreter {
         if (a == null && b == null) return true
         if (a == null || b == null) return false
         if (a is Double && b is Double) return a == b
-        
+
         return a == b
     }
 

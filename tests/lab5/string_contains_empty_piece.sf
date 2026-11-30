@@ -1,0 +1,8 @@
+state START {
+    // An empty search piece is rejected, even when the text is empty too
+    print(contains("", "")); // expect runtime error: contains needs a non-empty piece of text.
+    goto END;
+}
+
+state END {
+}

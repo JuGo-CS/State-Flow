@@ -16,6 +16,14 @@ enum class TokenType {
     AND, ELSE, FALSE, FUN, FOR, IF, NIL, OR,
     PRINT, RETURN, TRUE, VAR, WHILE,
     STATE, GOTO, REQUIRES, INPUT, GLOBAL,
+    // Native string functions
+    LEN, TRIM, TO_LOWER, TO_UPPER, STARTS_WITH, TO_NUMBER, CONTAINS,
+    REPLACE, CHECKPOINT, ROLLBACK, COMMIT,
+    // Runtime introspection
+    TRACE,
+    // Global persistence
+    SAVE_GLOBALS, LOAD_GLOBALS,
+    
 
     EOF
 }

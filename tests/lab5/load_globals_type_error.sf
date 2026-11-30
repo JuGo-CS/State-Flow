@@ -1,0 +1,7 @@
+state START {
+    loadGlobals(123); // expect runtime error: Function 'loadGlobals' expects a string as its only argument, got number.
+    goto END;
+}
+
+state END {
+}
