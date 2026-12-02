@@ -90,7 +90,7 @@ The following words are reserved and cannot be used as identifiers.
 | **trace** | Returns the states visited so far, joined by `" -> "`; `trace()`. |
 | **saveGlobals** | Writes all globals to a file; `saveGlobals(filename)`. |
 | **loadGlobals** | Reads globals back from a file, returning whether it existed; `loadGlobals(filename)`. |
-| **checkpoint** | Saves the current global values for a transaction. |
+| **checkpoint** | Saves the current global values for a transaction, replacing the previous checkpoint if one is active. |
 | **rollback** | Restores global values saved by `checkpoint()`. |
 | **commit** | Keeps global changes and clears the active checkpoint. |
 
@@ -324,12 +324,12 @@ reads them back, updating only globals that are already declared and returning
 
 `checkpoint()` saves a copy of all global values. `rollback()` restores those
 values and clears the checkpoint, while `commit()` keeps the current values
-and clears it. A checkpoint remains active across state transitions, and only
-one checkpoint may be active at a time. Calling `rollback()` or `commit()`
-without one, or calling `checkpoint()` while one is already active, is a
-runtime error. These operations affect globals only; state-local variables
-and parameters are not restored. Runtime errors do not automatically roll
-back an active checkpoint.
+and clears it. A checkpoint remains active across state transitions. Calling
+`checkpoint()` again replaces the active checkpoint with a new snapshot of the
+current global values. Calling `rollback()` or `commit()` without an active
+checkpoint is a runtime error. These operations affect globals only;
+state-local variables and parameters are not restored. Runtime errors do not
+automatically roll back an active checkpoint.
 
 ### Scope and bindings
 
@@ -476,6 +476,11 @@ top-level `var` bindings persist across input lines, while file-level
 
 `tests/lab5/` checks conditional branches, `while` and `for` execution and
 scope, logical precedence, operand-return behavior, and short-circuiting.
+It also checks native string operations, numeric conversion, state tracing,
+global persistence, and checkpoint, rollback, and commit transactions. Two
+consecutive `checkpoint()` calls replace the earlier snapshot; `rollback()`
+restores the newest snapshot, while `commit()` keeps the current global values
+and discards the snapshot.
 
 Run locally with:
 
