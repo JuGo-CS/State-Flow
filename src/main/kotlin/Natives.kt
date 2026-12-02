@@ -10,9 +10,6 @@ internal class NativeRuntime(
     private var checkpoint: Map<String, Any?>? = null
 
     fun checkpoint(at: Token) {
-        if (checkpoint != null) {
-            throw RuntimeError(at, "Cannot create a checkpoint while another checkpoint is active.")
-        }
         checkpoint = environment.saveGlobals()
     }
 

@@ -1,6 +1,12 @@
+global balance = 100;
+
 state START {
     checkpoint();
-    checkpoint(); // expect runtime error: Cannot create a checkpoint while another checkpoint is active.
+    balance = 75;
+    checkpoint(); // replaces the earlier checkpoint
+    balance = 50;
+    rollback();
+    print(balance); // expect: 75
     goto END;
 }
 
